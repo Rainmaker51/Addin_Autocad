@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net48</TargetFramework><PlatformTarget>x64</PlatformTarget><LangVersion>latest</LangVersion><AssemblyName>FoundationStrip.AutoCADTests</AssemblyName><AutoCadDir>$(ProgramFiles)/Autodesk/AutoCAD 2021</AutoCadDir><ManagerRepo>$(MSBuildProjectDirectory)/../../../../AI-CAD-MCP</ManagerRepo></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../src/FoundationStrip.csproj" Private="false"/>
+<Reference Include="CAD.Contracts" HintPath="$(ManagerRepo)/src/CAD.Contracts/bin/Release/netstandard2.0/CAD.Contracts.dll" Private="false"/>
+<Reference Include="Rainmaker.Library.Reader" HintPath="$(ManagerRepo)/src/Library.Reader/bin/Release/netstandard2.0/Rainmaker.Library.Reader.dll" Private="false"/>
+<Reference Include="acmgd" HintPath="$(AutoCadDir)/acmgd.dll" Private="false"/><Reference Include="acdbmgd" HintPath="$(AutoCadDir)/acdbmgd.dll" Private="false"/><Reference Include="accoremgd" HintPath="$(AutoCadDir)/accoremgd.dll" Private="false"/>
+<Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="WindowsBase"/></ItemGroup>
+</Project>

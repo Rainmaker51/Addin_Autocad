@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace FoundationStrip
+{
+    internal sealed class Preview : FrameworkElement
+    {
+        internal Project Model=new Project();
+        internal HashSet<string> Selected=new HashSet<string>();
+        internal Action SelectionChanged=()=>{};
+        internal Action<Action> Edit;
+        internal Action<V,V> Draw;
+        internal Action<string> Message=delegate{};
+        internal string Mode="select";
+        internal bool Snap=true,Ortho=true,ShowBackground=true;
+        internal bool ShowLean=true,ShowBase=true,ShowBeam=true;
+        double zoom=0.08;V centre;
+        Point down,last;V? first,cursor;string dragId,dragKind;bool pan,drag,box;
+        Dictionary<string,List<V[]>> outlines=new Dictionary<string,List<V[]>>();
+        List<Tuple<V,V>> slopes=new List<Tuple<V,V>>();
+        List<V> snaps=new List<V>();
+        internal Preview(){Focusable=true;ClipToBounds=true;MinHeight=100;SizeChanged+=(s,e)=>InvalidateVisual();}
+        internal void Refresh(Project model)
+        {
+            Model=model;Selected.RemoveWhere(id=>!model.Footings.Any(f=>f.Id==id));
+            outlines.Clear();if(model.Footings.All(f=>f.Length>=1))foreach(var role in new[]{"lean","base","beam"})outlines[role]=Shapes.Union(model.Footings,role);
+            slopes=Shapes.SlopeNetwork(model.Footings);
+            snaps=model.Footings.SelectMany(f=>new[]{f.A,f.B}.Concat(f.Outline("beam")).Concat(f.Outline("base"))).Concat(model.Background.SelectMany(b=>new[]{b.A,b.B})).ToList();
+            var lines=model.Background.Select(b=>Tuple.Create(b.A,b.B)).Concat(model.Footings.Select(f=>Tuple.Create(f.A,f.B))).ToList();
+            if(model.Grid!=null){lines.AddRange(model.Grid.Axes.Select(a=>Tuple.Create(a.A,a.B)));snaps.AddRange(model.Grid.Axes.SelectMany(a=>new[]{a.A,a.B}));}
+            // Cache intersections once per draft change, not in mouse-move handlers.
+            if(lines.Count<=500)for(int i=0;i<lines.Count;i++)for(int j=i+1;j<lines.Count;j++){
+                var a=lines[i];var b=lines[j];var u=a.Item2-a.Item1;var v=b.Item2-b.Item1;double den=u.Cross(v);if(Math.Abs(den)<1e-9)continue;double t=(b.Item1-a.Item1).Cross(v)/den,s=(b.Item1-a.Item1).Cross(u)/den;if(t>=0&&t<=1&&s>=0&&s<=1)snaps.Add(a.Item1+u*t);
+            }
+            InvalidateVisual();
+        }
+        internal void Fit(IEnumerable<Footing> parts=null)
+        {
+            var p=(parts??Model.Footings).SelectMany(f=>f.Outline("lean")).ToList();
+            if(parts==null)p.AddRange(Model.Background.SelectMany(b=>new[]{b.A,b.B}));
+            if(parts==null&&Model.Grid!=null)p.AddRange(Model.Grid.Axes.SelectMany(a=>new[]{a.A,a.B}));
+            if(p.Count==0){centre=new V();zoom=0.08;}else{double minX=p.Min(v=>v.X),maxX=p.Max(v=>v.X),minY=p.Min(v=>v.Y),maxY=p.Max(v=>v.Y);centre=new V((minX+maxX)/2,(minY+maxY)/2);double margin=Model.Grid!=null&&(Model.ShowAxes||Model.ShowAxisDimensions)?300:100;zoom=Math.Min(Math.Max(100,ActualWidth-margin)/Math.Max(1500,maxX-minX),Math.Max(100,ActualHeight-margin)/Math.Max(1500,maxY-minY));}InvalidateVisual();
+        }
+        Point Screen(V p)=>new Point((p.X-centre.X)*zoom+ActualWidth/2,ActualHeight/2-(p.Y-centre.Y)*zoom);
+        V World(Point p)=>new V((p.X-ActualWidth/2)/zoom+centre.X,(ActualHeight/2-p.Y)/zoom+centre.Y);
+        V Snapped(Point p,bool constrain)
+        {
+            var v=World(p);if(Snap&&snaps.Count>0){var near=snaps.OrderBy(a=>(a-v).Length).First();if((near-v).Length*zoom<10)v=near;}
+            if(constrain&&Ortho&&first.HasValue){var d=v-first.Value;if(Math.Abs(d.X)>Math.Abs(d.Y))v.Y=first.Value.Y;else v.X=first.Value.X;}return v;
+        }
+        Pen Pen(string name,double thickness=1)=>new Pen((Brush)TryFindResource(name)??Brushes.LightSteelBlue,thickness);
+        void Line(DrawingContext dc,V a,V b,Pen pen)=>dc.DrawLine(pen,Screen(a),Screen(b));
+        void Poly(DrawingContext dc,V[] pts,Pen pen,Brush fill=null){var g=new StreamGeometry();using(var c=g.Open()){c.BeginFigure(Screen(pts[0]),fill!=null,true);c.PolyLineTo(pts.Skip(1).Select(Screen).ToArray(),true,false);}dc.DrawGeometry(fill,pen,g);}
+        void Text(DrawingContext dc,string text,Point p,Brush brush,double size=12){dc.DrawText(new FormattedText(text??"",CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,VisualTreeHelper.GetDpi(this).PixelsPerDip),p);}
+        protected override void OnRender(DrawingContext dc)
+        {
+            dc.DrawRectangle((Brush)TryFindResource("ToolBackground")??Brushes.Black,null,new Rect(RenderSize));
+            var muted=Pen("ToolMuted");var accent=Pen("ToolAccent",1.4);var chosen=new Pen(Brushes.Gold,2);
+            if(ShowBackground)foreach(var b in Model.Background)Line(dc,b.A,b.B,new Pen(Brushes.DarkOrange,0.7));
+            DrawAxes(dc);
+            foreach(var role in new[]{"lean","base","beam"}){
+                if(role=="lean"&&!ShowLean||role=="base"&&!ShowBase||role=="beam"&&!ShowBeam)continue;
+                List<V[]> polys;if(outlines.TryGetValue(role,out polys))foreach(var p in polys)Poly(dc,p,role=="beam"?accent:muted);
+            }
+            if(Model.ShowSlope)foreach(var l in slopes)Line(dc,l.Item1,l.Item2,new Pen((Brush)TryFindResource("ToolBorder")??Brushes.Gray,0.7));
+            foreach(var f in Model.Footings){
+                var middle=(f.A+f.B)*0.5;
+                if(Selected.Contains(f.Id)){Poly(dc,f.Outline("beam"),chosen,new SolidColorBrush(Color.FromArgb(40,148,185,255)));foreach(var end in new[]{f.A,f.B})dc.DrawRectangle(Brushes.Gold,null,new Rect(Screen(end)-new Vector(4,4),new Size(8,8)));}
+                if(Model.ShowLabel){var p=Screen(middle+f.Offset(f.LabelOffset));Text(dc,f.Code+" · "+f.Type,p,Selected.Contains(f.Id)?Brushes.Gold:accent.Brush);}
+                if(Model.ShowDim){var offset=f.Offset(f.DimOffset);Line(dc,f.A+offset,f.B+offset,muted);Line(dc,f.A,f.A+offset,muted);Line(dc,f.B,f.B+offset,muted);Text(dc,f.Length.ToString("0.##")+" mm",Screen(middle+offset),muted.Brush,11);}
+            }
+            if(first.HasValue&&cursor.HasValue){Line(dc,first.Value,cursor.Value,chosen);Text(dc,(cursor.Value-first.Value).Length.ToString("0.##")+" mm",Screen(cursor.Value)+new Vector(12,12),Brushes.Gold);}
+            if(cursor.HasValue&&Snap){var p=Screen(cursor.Value);dc.DrawRectangle(null,accent,new Rect(p-new Vector(4,4),new Size(8,8)));}
+            if(box){var r=new Rect(down,last);var pen=new Pen(last.X<down.X?Brushes.LimeGreen:Brushes.DodgerBlue,1){DashStyle=last.X<down.X?DashStyles.Dash:DashStyles.Solid};dc.DrawRectangle(null,pen,r);}
+            Text(dc,Mode.StartsWith("draw")?(Mode=="draw-beam"?"Dầm riêng: chọn 2 điểm · Esc hủy":"Vẽ tuyến: chọn 2 điểm · Esc hủy"):"Chọn / Ctrl chọn nhiều · Kéo nút đầu cuối · Chuột giữa pan · Lăn chuột zoom",new Point(12,12),muted.Brush,11);
+            if(Model.Footings.Count==0)Text(dc,"Chọn nền từ CAD hoặc Vẽ tuyến để bắt đầu",new Point(20,55),accent.Brush,16);
+            if(drag&&cursor.HasValue)Text(dc,"Điểm: "+cursor.Value.X.ToString("0.##")+", "+cursor.Value.Y.ToString("0.##"),new Point(12,ActualHeight-28),Brushes.Gold);
+        }
+        protected override void OnMouseWheel(MouseWheelEventArgs e){var p=e.GetPosition(this);var before=World(p);zoom=Math.Max(0.00001,Math.Min(20,zoom*Math.Pow(1.15,e.Delta/120.0)));centre+=before-World(p);InvalidateVisual();e.Handled=true;}
+        protected override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            Focus();down=last=e.GetPosition(this);if(e.ChangedButton==MouseButton.Middle){pan=true;CaptureMouse();return;}
+            if(e.ChangedButton!=MouseButton.Left)return;
+            var p=Snapped(down,Mode.StartsWith("draw"));
+            if(Mode.StartsWith("draw")){if(!first.HasValue)first=p;else if((p-first.Value).Length>=1){var start=first.Value;first=null;Draw?.Invoke(start,p);}InvalidateVisual();return;}
+            var selected=Model.Footings.Where(f=>Selected.Contains(f.Id)).ToList();
+            if(Mode=="select")foreach(var f in selected){if((Screen(f.A)-down).Length<9){dragId=f.Id;dragKind="a";break;}if((Screen(f.B)-down).Length<9){dragId=f.Id;dragKind="b";break;}}
+            if(dragId!=null){drag=true;CaptureMouse();return;}
+            var hit=Hit(p);
+            if(hit!=null){if((Keyboard.Modifiers&ModifierKeys.Control)!=0){if(!Selected.Add(hit.Id))Selected.Remove(hit.Id);}else if(!Selected.Contains(hit.Id)){Selected.Clear();Selected.Add(hit.Id);}SelectionChanged();if(Mode=="move"||Mode=="label"||Mode=="dim"){drag=true;dragId=hit.Id;dragKind=Mode;CaptureMouse();}}
+            else{if((Keyboard.Modifiers&ModifierKeys.Control)==0)Selected.Clear();box=true;CaptureMouse();SelectionChanged();}InvalidateVisual();
+        }
+        Footing Hit(V p)=>Model.Footings.OrderBy(f=>V.Distance(p,f.A,f.B)).FirstOrDefault(f=>Shapes.Polygon(f.Outline("base")).FillContains(new Point(p.X,p.Y))||V.Distance(p,f.A,f.B)*zoom<8);
+        protected override void OnMouseMove(MouseEventArgs e){var p=e.GetPosition(this);if(pan){var a=World(last);var b=World(p);centre+=a-b;}last=p;cursor=Snapped(p,Mode.StartsWith("draw"));InvalidateVisual();}
+        protected override void OnMouseUp(MouseButtonEventArgs e)
+        {
+            var end=Snapped(e.GetPosition(this),false);
+            if(drag&&dragId!=null){var id=dragId;var kind=dragKind;var delta=end-World(down);Edit?.Invoke(()=>{foreach(var f in Model.Footings.Where(f=>kind=="move"?Selected.Contains(f.Id):f.Id==id)){
+                if(kind=="a")f.A=end;else if(kind=="b")f.B=end;else if(kind=="move"){f.A+=delta;f.B+=delta;}else if(kind=="label")f.LabelOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));else if(kind=="dim")f.DimOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));
+            }});}
+            if(box){var rect=new Rect(down,e.GetPosition(this));bool crossing=e.GetPosition(this).X<down.X;foreach(var f in Model.Footings){var poly=f.Outline("base").Select(Screen).ToArray();bool include=poly.All(rect.Contains);if(crossing){var g=Shapes.Polygon(poly.Select(p=>new V(p.X,p.Y)));include=g.FillContainsWithDetail(new RectangleGeometry(rect))!=IntersectionDetail.Empty;}if(include)Selected.Add(f.Id);}SelectionChanged();}
+            pan=drag=box=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();
+        }
+        protected override void OnKeyDown(KeyEventArgs e){if(e.Key==Key.Escape){first=null;Mode="select";pan=drag=box=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();}}
+        internal List<Tuple<V,V>> AxisMeasures()
+        {
+            var measures=new List<Tuple<V,V>>();if(Model.Grid==null)return measures;var grid=Model.Grid;
+            foreach(bool vertical in new[]{true,false}){var axes=grid.Axes.Where(a=>a.Vertical==vertical).ToList();var cross=grid.Axes.FirstOrDefault(a=>a.Vertical!=vertical);if(cross==null||axes.Count<2)continue;var nodes=axes.Select(a=>grid.Node(a,cross)).ToList();for(int i=1;i<nodes.Count;i++)measures.Add(Tuple.Create(nodes[i-1],nodes[i]));measures.Add(Tuple.Create(nodes.First(),nodes.Last()));}return measures;
+        }
+        void DrawAxes(DrawingContext dc)
+        {
+            var grid=Model.Grid;if(grid==null||!Model.ShowAxes&&!Model.ShowAxisDimensions)return;
+            var pen=Pen("ToolAccent",0.9);var axisPen=Pen("ToolMuted",0.8);axisPen.DashStyle=DashStyles.DashDot;
+            double width=Model.Footings.Count==0?0:Model.Footings.Max(f=>f.Section.Width)/2;
+            var centreGrid=grid.DefaultBoundary().Aggregate(new V(),(sum,p)=>sum+p)*0.25;
+            foreach(bool vertical in new[]{true,false}){
+                var axes=grid.Axes.Where(a=>a.Vertical==vertical).ToList();var others=grid.Axes.Where(a=>a.Vertical!=vertical).ToList();if(axes.Count<2||others.Count<2)continue;
+                if(Model.ShowAxes)foreach(var axis in axes){var nodes=grid.Nodes(axis);if(nodes.Count<2)continue;var a=nodes.First();var b=nodes.Last();var direction=(b-a).Unit();if(!AxisPlan.OnSegment(axis,grid.Node(axis,others.First()))||!AxisPlan.OnSegment(axis,grid.Node(axis,others.Last()))){a=axis.A;b=axis.B;}else{a-=direction*(width+90/zoom);b+=direction*(width+90/zoom);}Line(dc,a,b,axisPen);foreach(var endpoint in new[]{a,b}){var screen=Screen(endpoint);dc.DrawEllipse((Brush)TryFindResource("ToolBackground"),pen,screen,10,10);Text(dc,axis.Label,screen+new Vector(-4,-7),pen.Brush,11);}}
+                if(Model.ShowAxisDimensions){var nodes=axes.Select(a=>grid.Node(a,others.First())).ToList();var normal=(nodes.Last()-nodes.First()).Unit().Normal();if((centreGrid-(nodes.First()+nodes.Last())*0.5).Dot(normal)>0)normal=normal*-1;
+                    for(int i=1;i<nodes.Count;i++)DrawMeasure(dc,nodes[i-1],nodes[i],normal*(width+40/zoom),pen);
+                    DrawMeasure(dc,nodes.First(),nodes.Last(),normal*(width+65/zoom),pen);
+                }
+            }
+        }
+        void DrawMeasure(DrawingContext dc,V a,V b,V offset,Pen pen)
+        {
+            Line(dc,a,a+offset,pen);Line(dc,b,b+offset,pen);Line(dc,a+offset,b+offset,pen);var sa=Screen(a+offset);var sb=Screen(b+offset);
+            foreach(var p in new[]{sa,sb})dc.DrawLine(pen,p+new Vector(-3,3),p+new Vector(3,-3));
+            var middle=new Point((sa.X+sb.X)/2,(sa.Y+sb.Y)/2);double angle=Math.Atan2(sb.Y-sa.Y,sb.X-sa.X)*180/Math.PI;if(angle>90)angle-=180;if(angle< -90)angle+=180;
+            var text=new FormattedText((b-a).Length.ToString("0.##",CultureInfo.CurrentCulture),CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),11,pen.Brush,VisualTreeHelper.GetDpi(this).PixelsPerDip);dc.PushTransform(new RotateTransform(angle,middle.X,middle.Y));dc.DrawText(text,new Point(middle.X-text.Width/2,middle.Y-text.Height-3));dc.Pop();
+        }
+    }
+    internal sealed class SectionPreview : FrameworkElement
+    {
+        internal Section Section=new Section();
+        internal bool BeamOnly;
+        internal SectionPreview(){Width=200;Height=140;ClipToBounds=true;}
+        protected override void OnRender(DrawingContext dc)
+        {
+            var s=Section;if(s.Validate()!=null)return;
+            if(BeamOnly){var brushBeam=(Brush)TryFindResource("ToolAccent")??Brushes.LightBlue;double k=Math.Min(140.0/s.Beam,100.0/s.Height);dc.DrawRectangle(null,new Pen(brushBeam,1.5),new Rect(25,125-s.Height*k,s.Beam*k,s.Height*k));dc.DrawText(new FormattedText("Dầm "+s.Beam+" × "+s.Height,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),11,brushBeam,VisualTreeHelper.GetDpi(this).PixelsPerDip),new Point(8,5));return;}
+            double scale=Math.Min(Math.Max(50,ActualWidth-45)/(s.Width+2*s.Overhang),100.0/(s.Height+s.Lean));
+            double bx=25+(s.Side==-1?0:s.Side==1?s.Width-s.Beam:(s.Width-s.Beam)/2)*scale;
+            Func<double,double,Point> p=(x,y)=>new Point(25+x*scale,125-y*scale);
+            var g=new StreamGeometry();using(var c=g.Open()){
+                c.BeginFigure(p(0,0),false,true);var left=(bx-25)/scale;var pts=new[]{p(s.Width,0),p(s.Width,s.Edge),p(left+s.Beam,s.Sloped?s.Root:s.Edge),p(left+s.Beam,s.Height),p(left,s.Height),p(left,s.Sloped?s.Root:s.Edge),p(0,s.Edge)};c.PolyLineTo(pts,true,false);
+            }
+            var brush=(Brush)TryFindResource("ToolAccent")??Brushes.LightBlue;dc.DrawGeometry(null,new Pen(brush,1.5),g);
+            double l=s.Side==-1?0:s.Overhang,r=s.Side==1?0:s.Overhang;dc.DrawRectangle(null,new Pen((Brush)TryFindResource("ToolMuted")??Brushes.Gray,1),new Rect(p(-l,0),p(s.Width+r,-s.Lean)));
+            var label="B "+s.Width+" · dầm "+s.Beam+" · H "+s.Height;
+            dc.DrawText(new FormattedText(label,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),11,brush,VisualTreeHelper.GetDpi(this).PixelsPerDip),new Point(8,5));
+        }
+    }
+}

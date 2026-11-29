@@ -1,0 +1,51 @@
+<div id="foundation-end-illustration">
+  <style>
+    #foundation-end-illustration { color:var(--foreground); }
+    #foundation-end-illustration .drawing { width:100%; display:block; height:330px; }
+    #foundation-end-illustration .key { display:flex; flex-wrap:wrap; gap:calc(var(--font-size-base)*.5) calc(var(--font-size-base)*1.5); margin-top:calc(var(--font-size-base)*.5); }
+    #foundation-end-illustration .key span { display:flex; align-items:center; gap:8px; }
+    #foundation-end-illustration .swatch { width:18px; height:3px; display:inline-block; }
+    #foundation-end-illustration .a { background:var(--viz-series-1); }
+    #foundation-end-illustration .b { background:var(--viz-series-2); }
+    #foundation-end-illustration svg text { fill:var(--foreground); font-family:inherit; font-size:var(--font-size-base); }
+  </style>
+  <h3>Mặt cắt dọc tại đầu móng</h3>
+  <svg class="drawing" role="img" aria-label="Đế nhô ra 300 mm từ đầu dầm. Bê tông lót nhô thêm 200 mm từ mép đế. Tổng từ đầu dầm đến mép lót là 500 mm."></svg>
+  <div class="key">
+    <span><i class="swatch a" aria-hidden="true"></i>Đế nhô đầu: 300 mm từ đầu dầm</span>
+    <span><i class="swatch b" aria-hidden="true"></i>Lót nhô đầu: 200 mm từ mép đế</span>
+  </div>
+</div>
+<script>
+(() => {
+ const root=document.getElementById('foundation-end-illustration');
+ const svg=root.querySelector('svg');
+ function draw(){
+  const w=Math.max(280,root.clientWidth), k=(w-48)*.57/500;
+  const l=24,d=l+200*k,b=d+300*k,r=w-18;
+  const edge='color-mix(in srgb,var(--foreground) 55%,var(--background))';
+  const rule='color-mix(in srgb,var(--foreground) 28%,var(--background))';
+  const line=(x1,y1,x2,y2,c=rule,dash='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1" ${dash?'stroke-dasharray="'+dash+'"':''}/>`;
+  const text=(x,y,t,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}">${t}</text>`;
+  const tick=(x,y,c)=>line(x-4,y+4,x+4,y-4,c);
+  const dim=(x1,x2,y,t,c)=>line(x1,y,x2,y,c)+tick(x1,y,c)+tick(x2,y,c)+text((x1+x2)/2,y-8,t);
+  svg.setAttribute('viewBox',`0 0 ${w} 330`);
+  svg.innerHTML=`
+   <path d="M${b} 77H${r}V155H${b}Z" fill="color-mix(in srgb,var(--foreground) 6%,var(--background))" stroke="${edge}"/>
+   <path d="M${d} 155H${r}V206H${d}Z" fill="color-mix(in srgb,var(--viz-series-1) 12%,var(--background))" stroke="var(--viz-series-1)"/>
+   <path d="M${l} 206H${r}V235H${l}Z" fill="color-mix(in srgb,var(--viz-series-2) 12%,var(--background))" stroke="var(--viz-series-2)"/>
+   ${text((b+r)/2,120,'Dầm móng')}
+   ${text((b+r)/2,186,'Đế móng')}
+   ${text((b+r)/2,226,'Bê tông lót')}
+   ${line(b,50,b,303,rule,'4 4')}
+   ${text(b,38,'Đầu dầm')}
+   ${line(d,145,d,279,rule,'4 4')}
+   ${line(l,235,l,303,rule,'4 4')}
+   ${dim(l,d,271,'200 mm','var(--viz-series-2)')}
+   ${dim(d,b,271,'300 mm','var(--viz-series-1)')}
+   ${dim(l,b,310,'500 mm',edge)}
+  `;
+ }
+ new ResizeObserver(draw).observe(root);draw();
+})();
+</script>

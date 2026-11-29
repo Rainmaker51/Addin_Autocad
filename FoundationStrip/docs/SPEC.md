@@ -1,0 +1,54 @@
+# FoundationStrip — đặc tả đã duyệt
+
+Tên hiển thị: Móng băng. Bản đầu triển khai theo thông số người dùng nhập, ưu tiên mặt bằng kết cấu móng, mã cấu kiện và thống kê chiều dài. Chưa tính thiết kế chịu lực, chi tiết thép hoặc thể tích bê tông/lót.
+
+## Cấu kiện
+
+- Một tuyến thẳng liên tục, cùng toàn bộ thông số hình học/cấu tạo/cao độ là một móng, xuyên suốt nhiều trục và giao móng khác. Tự gộp các đoạn tương thích cùng đường thẳng. Khoảng hở không gộp.
+- Rẽ góc, thay đổi tiết diện, cao độ hoặc cấu tạo: tách mã. Móng ở các vị trí khác nhau vẫn có mã riêng dù dùng cùng loại.
+- Chiều dài đo đầu–cuối dầm, không tính phần chân đế hay lót nhô. Tổng các móng có thể chứa phần giao, không dùng trực tiếp làm thể tích.
+- Giao T: đầu nhánh đến mép xa dầm chính. Vuông góc bằng tim + nửa bề rộng thực tế; giao xiên lấy giao với đường mép thực tế. Giao L mỗi phương có mã riêng, kéo đến mép ngoài dầm còn lại; chữ thập giữ hai tuyến xuyên suốt.
+- Mã mặc định MB01…; loại M1…; giữ mã khi sửa, mã nhỏ hơn khi gộp; phần đầu giữ mã khi tách, đoạn sau nhận mã mới. Đánh lại khi người dùng yêu cầu.
+
+## Tiết diện
+
+- Đế cân/lệch, chữ nhật/vát. Tổng bề rộng đế bao gồm dầm: 1200 = 300 dầm + 900 ngoài dầm.
+- Móng lệch: mép ngoài đế thẳng mép ngoài dầm. Dầm có thể bám mép cột. Đảo phía theo hướng tuyến; hướng tuyến đảo thì trái/phải đổi.
+- Đế nhô đầu/cuối nhập riêng, mặc định 0.
+- Lót dày và độ nhô nhập được, nhô cạnh ngang mặc định 100. Mép lệch không nhô; móng cân nhô cả hai bên. Nhô đầu/cuối lót mặc định 100 từ mép đế, cho đặt 0.
+- Cao dầm tổng từ đáy đế đến đỉnh dầm; dày mép đế và dày tại chân dầm nhập riêng. Cao độ đỉnh dầm làm mốc, mặc định chung 0 mm.
+- Đơn vị hình học mm, chiều dài bảng m với 3 số lẻ; giữ độ chính xác nội bộ.
+
+## Giao diện và dữ liệu
+
+- Bảng WPF riêng trong PaletteSet, theme Axis. Thông số/danh sách trái và preview phải có splitter, lưu tỷ lệ theo máy.
+- Nhận nền trục/cột và tuyến từ CAD; chỉ điểm trong CAD hoặc vẽ/chỉnh trên preview. Tuyến cạnh thẳng, có phương xiên; không nhận cung cong.
+- Chọn liên thông hình/danh sách/thống kê; Ctrl nhiều, Window/Crossing, pan chuột giữa, zoom tại con trỏ, bắt điểm, khóa phương, vừa khung.
+- Chỉnh đầu/cuối, tọa độ, dịch/xoay, đảo lệch, sửa nhiều móng, dùng lại loại, kéo mã/dim và nhập độ dịch bằng số.
+- Preview mặt cắt ngang minh họa, chưa phải chi tiết móng. Undo/Redo bản nháp. Chỉ Áp dụng mới ghi CAD.
+- Thống kê: STT, mã, loại, vị trí, dạng, rộng đế, dầm b×h, L, ghi chú; mỗi móng một dòng, tổng L; bảng CAD và Excel.
+- Lưu graph nguồn/đầu ra, cấu hình và revision trong DWG. Cập nhật kiểm tra hình bị sửa/xóa, nền thay đổi và revision. Ghi nguyên tử bằng transaction, không xóa hình ngoài quyền sở hữu.
+- CAD Model, chọn vị trí đặt, tỷ lệ; thể hiện dầm/đế/lót/vát, mã, dim và bảng. Nền CAD hiện hữu được giữ, không nhân bản thành cấu kiện.
+- Kho: Reader V1; ID ổn định SourceId/Kind/Id; lựa chọn hiện hành `Catalog/addin-settings/<ManagerToolId>.json`; không hardcode tài nguyên hoặc sửa nguồn QA. Từ chối nguồn pending, hash lỗi, ID loại, định nghĩa trùng tên khác nội dung.
+
+## Lộ trình
+
+Mặt bằng + bảng chiều dài → thống nhất bảng khối lượng → các mặt bằng khác dùng lại dữ liệu → chi tiết móng/thép. Mọi bổ sung nghiệp vụ phải giữ khả năng mở lại DWG cũ hoặc có migration rõ ràng.
+
+## Điều chỉnh 0.2.0 đã thống nhất
+
+- Các lớp dầm, đế, lót nối liền theo đường bao thực tế; bỏ cạnh bịt đầu nội bộ và phần nhô tại nút. Giữ một đường chéo giao vát ở góc. Không đổi mã/chiều dài chỉ để làm gọn hình. Khác cao độ không hợp đường bao.
+- Thông số tiết diện chia hai cột theo cặp: loại/tên, dạng/vị trí, rộng đế/rộng dầm, cao dầm/cao độ, dày mép/dày chân dầm, dày lót/nhô lót. Hẹp chuyển về một cột.
+- Tiết diện minh họa là ô nhỏ tại góc preview, có thu gọn; không chiếm hàng ngang của mặt bằng. Chỉ hiện khi có lựa chọn.
+- Nhận lưới Axis được quản lý hoặc quét nhận trục cũ; tham chiếu để triển khai móng, không thay quyền quản lý trục của Axis. Đọc lại khi trục thay đổi, kiểm tra preview trước khi áp dụng.
+- Bố trí tự động: tuyến biên lệch và mở vào trong, giữa cân; chọn hai bộ thông số; giữ móng chỉnh riêng mặc định và giữ mã khi cập nhật. Phạm vi mặc định theo trục ngoài cùng; cho chọn đường bao lõm theo trục.
+- Khi không có thông tin mép cột đáng tin cậy, người dùng phải nhập khoảng cách từ trục tới mép ngoài cột. Không mặc định tim dầm trùng tim trục hoặc lấy 110/150 cố định.
+- Schema 2 bổ sung hệ trục và nguồn tự động; đọc được dữ liệu schema 1. Các chức năng vẫn chạy trong bản nháp cho tới Áp dụng.
+
+## Điều chỉnh 0.3.0
+
+Bảng cho sửa từng cấu kiện, kiểm tra trước khi cập nhật và hỗ trợ hoàn tác; chiều dài chỉ đọc. Khôi phục hình cho trường hợp xóa/sửa thủ công đầu ra CAD. Xóa toàn bộ có xác nhận, giữ nền/trục/loại/thư viện. Preview có đầu trục và dim nhịp/tổng, không sửa trục nguồn. Tiết diện mới mặc định H=600; giá trị cũ giữ nguyên. Dầm riêng không có đế/lót, dùng mã DM và bảng riêng; không cộng chiều dài DM vào bảng MB. Schema 3 đọc được schema 1/2.
+
+## Điều chỉnh 0.3.1
+
+Nhận Arc/Polyline có cung làm nền tham chiếu và báo đối tượng bị bỏ qua. Trục cục bộ giữ phạm vi thực, cần ít nhất hai giao điểm thực; không kéo dài qua khoảng hở. Móng tự động chỉ chạy giữa các giao thực trong phạm vi đó, phân loại biên/giữa theo đường bao. Giữ sơ đồ mã, chiều dài theo mép dầm giao, bản nháp và schema 3. Kiểm thử bổ sung trục B′ chỉ qua 3–4 và trục xiên tương ứng.

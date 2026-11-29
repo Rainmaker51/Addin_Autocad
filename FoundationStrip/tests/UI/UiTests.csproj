@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType><PlatformTarget>x64</PlatformTarget><LangVersion>latest</LangVersion><AssemblyName>FoundationStrip.UiTests</AssemblyName></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../src/FoundationStrip.csproj" Private="true"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="WindowsBase"/><Reference Include="System.Xaml"/></ItemGroup>
+</Project>
