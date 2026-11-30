@@ -77,6 +77,24 @@ namespace FoundationStrip
                     if(action=="save-library"){Library.SaveSettings(panel.Draft.Bindings,libraryRevision);libraryRevision++;loadedBindings=Codec.Clone(panel.Draft.Bindings);panel.Status.Text="Đã lưu lựa chọn thư viện theo Manager ID.";return;}
                     if(action=="reload"){if(panel.Dirty&&MessageBox.Show("Bỏ bản nháp và đọc lại dữ liệu đã áp dụng trong DWG?","Móng băng",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;drafts.Remove(doc);Load();return;}
                     if(action=="excel"){if(panel.Dirty)throw new InvalidOperationException("Áp dụng vào CAD trước khi xuất Excel để bảng khớp DWG.");var dialog=new Microsoft.Win32.SaveFileDialog{Filter="Excel workbook (*.xlsx)|*.xlsx",FileName="Thong ke mong.xlsx",OverwritePrompt=true};if(dialog.ShowDialog()==true){Schedule.Export(panel.Draft,dialog.FileName);panel.Status.Text="Đã xuất "+dialog.FileName;}return;}
+                    if(action=="details"){
+                        var dialog=new DetailWindow(panel,settings=>{
+                            using(var tx=doc.Database.TransactionManager.StartTransaction()){
+                                var revision=Cad.SaveDetailSettings(doc.Database,tx,settings,panel.Baseline.Revision);tx.Commit();
+                                panel.Draft.DetailSettings=Codec.Clone(settings);panel.Baseline.DetailSettings=Codec.Clone(settings);
+                                panel.Draft.Revision=panel.Baseline.Revision=revision;
+                            }
+                        });
+                        DemandModel(doc.Database);App.ShowModalWindow(dialog);
+                        if(dialog.BatchDirectory!=null){
+                            if(doc!=App.DocumentManager.MdiActiveDocument)throw new InvalidOperationException("DWG hiện hành đã thay đổi. Chọn lại thao tác xuất chi tiết.");
+                            var point=doc.Editor.GetPoint("\nChọn góc trên bên trái để đặt các chi tiết móng: ");
+                            if(point.Status!=PromptStatus.OK){panel.Status.Text="Đã hủy đặt chi tiết. DWG chưa được chèn thêm hình.";DetailExport.CleanSuccessfulRun(dialog.RunDirectory);return;}
+                            var anchor=point.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem);
+                            DetailCad.Insert(doc.Database,dialog.BatchDirectory,dialog.Jobs,anchor,dialog.Settings.Columns,dialog.Settings.Gap);
+                            DetailExport.CleanSuccessfulRun(dialog.RunDirectory);doc.Editor.Regen();panel.Status.Text="Đã đặt "+dialog.Jobs.Count+" chi tiết móng/dầm trong DWG đang mở. Lưu DWG để giữ kết quả; Undo CAD để hoàn tác đợt đặt.";
+                        }return;
+                    }
                     DemandModel(doc.Database);
                     if(action.StartsWith("grid-",StringComparison.Ordinal)){
                         if(action=="grid-auto"){panel.Automatic();return;}

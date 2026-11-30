@@ -23,6 +23,12 @@ namespace FoundationStrip
             if(nod.Contains(Key))rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForWrite);else{nod.UpgradeOpen();rec=new Xrecord();nod.SetAt(Key,rec);tx.AddNewlyCreatedDBObject(rec,true);}
             var json=Codec.Write(p);using(var data=new ResultBuffer()){for(int i=0;i<json.Length;i+=120)data.Add(new TypedValue(1,json.Substring(i,Math.Min(120,json.Length-i))));rec.Data=data;}
         }
+        internal static int SaveDetailSettings(Database db,Transaction tx,DetailSettings settings,int expected)
+        {
+            var saved=Load(db,tx);
+            if(saved.Revision!=expected)throw new InvalidOperationException("Dữ liệu DWG đã đổi. Đọc lại trước khi lưu cấu hình chi tiết.");
+            saved.DetailSettings=Codec.Clone(settings);saved.Revision++;Save(db,tx,saved);return saved.Revision;
+        }
         internal static Entity Resolve(Database db,Transaction tx,string handle)
         {ObjectId id;long value;if(!long.TryParse(handle,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out value)||!db.TryGetObjectId(new Handle(value),out id)||id.IsErased)return null;return tx.GetObject(id,OpenMode.ForRead) as Entity;}
         // AutoCAD may move derived dimension points by a few floating-point ULPs on commit/regen.

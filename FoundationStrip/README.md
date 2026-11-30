@@ -1,8 +1,16 @@
-# FoundationStrip 0.4.0 — Móng băng
+# FoundationStrip 0.6.0 — Móng băng
 
 Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài. Source của công cụ này nằm hoàn toàn trong thư mục `FoundationStrip`.
 
 Đặc tả đã duyệt: [docs/SPEC.md](docs/SPEC.md).
+
+## Thay đổi 0.6.0
+
+Xuất chung chi tiết móng, dầm B30 (300 mm), B22 (220 mm) và dầm chân thang vào DWG đang mở. Dầm móng cùng cốt mặt dầm móng đã thiết lập; dầm chân thang mặc định ±0.00, giữ bệ gạch 330×140 và lót 530×100 theo mẫu. Có cột cốt mặt trên riêng, H/L theo bảng, tag thép và FIELD giữ nguyên. Hướng dẫn tại [docs/DETAIL-EXPORT.md](docs/DETAIL-EXPORT.md).
+
+## Thay đổi 0.5.0
+
+Nút **Xuất chi tiết móng** lấy dữ liệu từ bảng hiện tại để đặt nhiều chi tiết vào chính DWG đang mở theo hai mẫu cân/lệch đã duyệt. Nhập cao độ chung, sửa riêng từng dòng, giữ tag thép/ATT/FIELD và kiểm tra hatch sau khi lưu/mở lại. Hướng dẫn và phạm vi mẫu tại [docs/DETAIL-EXPORT.md](docs/DETAIL-EXPORT.md).
 
 ## Thay đổi 0.4.0
 

@@ -1,0 +1,47 @@
+{
+  "Defaults": {
+    "YardToZero": 450,
+    "YardToBeam": 450,
+    "Spacing": 150
+  },
+  "Footings": [
+    {
+      "Name": "MB01-can-B1000",
+      "Code": "MB01",
+      "Template": "center",
+      "Width": 1000,
+      "Height": 600,
+      "Edge": 200,
+      "Root": 350,
+      "Length": 6500
+    },
+    {
+      "Name": "MB04-lech-B1200",
+      "Code": "MB04",
+      "Template": "edge",
+      "Width": 1200,
+      "Height": 700,
+      "Length": 6500
+    },
+    {
+      "Name": "MB08-can-cos-rieng",
+      "Code": "MB08",
+      "Template": "center",
+      "Width": 1500,
+      "Height": 800,
+      "Length": 5000,
+      "YardToZero": 600,
+      "YardToBeam": 500
+    },
+    {
+      "Name": "MB09-lech-cos-rieng",
+      "Code": "MB09",
+      "Template": "edge",
+      "Width": 900,
+      "Height": 650,
+      "Length": 4000,
+      "YardToBeam": 600,
+      "Spacing": 180
+    }
+  ]
+}

@@ -102,6 +102,7 @@ namespace FoundationStrip
     {
         public int Schema {get;set;}=4;
         public int Revision {get;set;}
+        public DetailSettings DetailSettings {get;set;}=new DetailSettings();
         public int NextNumber {get;set;}=1;
         public int NextBeamNumber {get;set;}=1;
         public int NextPadNumber {get;set;}=1;public int NextStairNumber {get;set;}=1;

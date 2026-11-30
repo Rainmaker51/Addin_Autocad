@@ -31,6 +31,15 @@ public sealed class Smoke
                 using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,p.Bindings,app)){Cad.Apply(db,tx,p,0,assets);foreach(var o in p.Outputs)states[o.Handle]=Cad.State(Cad.Resolve(db,tx,o.Handle),tx);tx.Commit();}
                 if(p.Outputs.Count<10)throw new Exception("Output missing");passes.Add("PASS import Reader assets / native polygons, labels, dimensions, table");
                 using(var tx=db.TransactionManager.StartTransaction()){foreach(var o in p.Outputs){var after=Cad.State(Cad.Resolve(db,tx,o.Handle),tx);if(after!=states[o.Handle])File.WriteAllText(Path.Combine(root,"state-difference.txt"),states[o.Handle]+"\nAFTER\n"+after);}Cad.VerifyExisting(db,tx,Cad.Load(db,tx));tx.Commit();}passes.Add("PASS output signatures and persisted graph");
+                // Detail configuration writes metadata only, even when the UI snapshot has pending geometry edits.
+                using(var tx=db.TransactionManager.StartTransaction()){
+                    var saved=Cad.Load(db,tx);var original=Codec.Write(saved.Footings);var outputs=Codec.Write(saved.Outputs);
+                    var config=new DetailSettings{YardToZero=600};config.Overrides[p.Footings[0].Id]=new DetailOverride{YardToBeam=500};
+                    int revision=Cad.SaveDetailSettings(db,tx,config,p.Revision);var after=Cad.Load(db,tx);
+                    if(Codec.Write(after.Footings)!=original||Codec.Write(after.Outputs)!=outputs||after.DetailSettings.Overrides[p.Footings[0].Id].YardToBeam!=500||revision!=p.Revision+1)throw new Exception("Detail settings changed geometry/outputs or lost overrides");
+                    bool stale=false;try{Cad.SaveDetailSettings(db,tx,config,p.Revision);}catch(InvalidOperationException){stale=true;}if(!stale)throw new Exception("Stale detail revision accepted");
+                    // Abort this metadata test to keep the original fixture revision sequence.
+                }passes.Add("PASS detail metadata isolated from geometry, per-footing overrides, stale revision blocked and transaction rollback");
                 db.SaveAs(Path.Combine(root,"foundation-fixture.dwg"),DwgVersion.Current);
                 int prior=p.Outputs.Count;p.Footings[0].Section.Width=1400;
                 using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,p.Bindings,app)){Cad.Apply(db,tx,p,1,assets);tx.Commit();}
@@ -80,6 +89,7 @@ public sealed class Smoke
             }passes.Add("PASS separate beams persist and generate independent native schedule");
             BackgroundGridTests.Run(root,app,bindings,passes);
             ComponentTests.Run(root,app,bindings,passes);
+            DetailTests.Run(root,passes);
             File.WriteAllText(log,string.Join(Environment.NewLine,passes));
         }catch(Exception e){File.WriteAllText(log,string.Join(Environment.NewLine,passes)+Environment.NewLine+"FAIL "+e);}
     }

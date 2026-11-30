@@ -56,3 +56,11 @@ Nhận Arc/Polyline có cung làm nền tham chiếu và báo đối tượng b�
 ## Điều chỉnh 0.4.0
 
 Tách thông số dầm khỏi móng băng. Dầm riêng và dầm chân thang có lót, nhô mặc định 55 mm, hai bên nếu ở giữa và một bên nếu ở biên theo hướng tuyến. Móng đơn bản chữ nhật nhập B/L/dày/lót/cao độ, đặt theo tâm, mặc định 1000×1000; mã MD, dầm chân thang DT. Bắt chiếu lên tim trục/nét nền, kéo đầu cuối khóa X/Y và nhập thêm/bớt hoặc tổng chiều dài. Cắt nét dầm/lót bên dưới phạm vi đế móng khi thể hiện, giữ nguyên mã và chiều dài. Bốn bảng thống kê riêng; schema 4 đọc 1–3.
+
+## Điều chỉnh 0.5.0
+
+Xuất hàng loạt chi tiết móng từ từng dòng bảng hiện tại, mỗi móng một block chi tiết trong DWG đang mở, chọn điểm đặt và xếp hàng/cột. Hai mẫu cân/lệch đã duyệt; cao độ sân lên ±0.00 và sân xuống mặt trên dầm dùng chung, có thể sửa riêng theo ID móng. Giữ nguyên block động thép, tag ATT và liên kết FIELD. Co kéo B/H/dày mép/dày chân, cập nhật chấm thép ngang theo FIELD và hatch theo biên. Cấu hình thêm vào schema 4 tương thích dữ liệu cũ. Phạm vi mẫu và luồng xuất tại [DETAIL-EXPORT.md](DETAIL-EXPORT.md).
+
+## Điều chỉnh 0.6.0
+
+Bổ sung mẫu dầm DM B30/B22 (b=300/220), lấy H/L từ bảng, cùng cốt mặt dầm móng chung. DT b=220 có mặt trên mặc định ±0.00, giữ bệ gạch 330×140 và lót 530×100 theo mẫu gốc theo xác nhận người dùng. Dầm có H≥150; đai DM mặc định150, DT200, giữ tag/ATT/FIELD và thép dọc gốc. Cho sửa riêng cốt mặt trên bằng mm; ô trống kế thừa chung. Dầm DM dùng lót/nhô từ bảng, DT giữ bệ/lót mẫu đã xác nhận. Xuất cùng móng trong một đợt đặt CAD.

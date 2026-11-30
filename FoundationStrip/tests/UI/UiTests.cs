@@ -44,9 +44,31 @@ class UiTests
             if(panel.EditTableValue(target.Id,"code",panel.Draft.Footings[1].Code))throw new Exception("Duplicate table code accepted");if(panel.EditTableValue(target.Id,"length","5"))throw new Exception("Calculated length is editable");
             target=panel.Draft.Footings[0];var column=panel.List.Columns.First(c=>c.SortMemberPath=="Width");panel.List.SelectedItem=target;panel.List.ScrollIntoView(target,column);panel.List.UpdateLayout();panel.List.CurrentCell=new DataGridCellInfo(target,column);if(!panel.List.BeginEdit())throw new Exception("Grid could not enter edit mode");panel.List.UpdateLayout();var editor=column.GetCellContent(target) as TextBox;if(editor==null)throw new Exception("No table text editor");editor.Text="1750";panel.CommitTable();if(panel.Draft.Footings[0].Section.Width!=1750)throw new Exception("Actual DataGrid commit did not change draft");
             target=panel.Draft.Footings[0];panel.List.SelectedItem=target;panel.List.ScrollIntoView(target,column);panel.List.UpdateLayout();panel.List.CurrentCell=new DataGridCellInfo(target,column);if(!panel.List.BeginEdit())throw new Exception("Second grid edit did not start");panel.List.UpdateLayout();((TextBox)column.GetCellContent(target)).Text="1900";panel.List.CancelEdit(DataGridEditingUnit.Cell);panel.List.CancelEdit(DataGridEditingUnit.Row);panel.CommitTable();if(panel.Draft.Footings[0].Section.Width!=1750)throw new Exception("Cancelled table value changed draft");
-            TestComponents(panel);
-            if(panel.List.Columns.Any(c=>c.ActualWidth<70))throw new Exception("Collapsed grid column");panel.Preview.Selected.Clear();panel.Preview.SelectionChanged();if(panel.CrossCard.Visibility!=Visibility.Collapsed)throw new Exception("Unselected section card still visible");RenderPartial(panel,window,args[0]);RenderComponents(panel,args[0]);window.Close();panel.Stop();Console.WriteLine("PASS WPF responsive fields, DataGrid commit/cancel, Undo/Redo, component presets and insertion, exact endpoint extension, orthogonal constraint and axis-line projection snap, two sizes and component/partial-axis previews");return 0;
+            TestComponents(panel);TestDetailWindow(panel,args[0]);
+            if(panel.List.Columns.Any(c=>c.ActualWidth<70))throw new Exception("Collapsed grid column");panel.Preview.Selected.Clear();panel.Preview.SelectionChanged();if(panel.CrossCard.Visibility!=Visibility.Collapsed)throw new Exception("Unselected section card still visible");RenderPartial(panel,window,args[0]);RenderComponents(panel,args[0]);window.Close();panel.Stop();if(args.Length>1)TestDetailBatch(args[0],args[1]);Console.WriteLine("PASS WPF responsive fields, DataGrid commit/cancel, Undo/Redo, component presets and insertion, exact endpoint extension, orthogonal constraint and axis-line projection snap, two sizes and component/partial-axis previews, detail export dialog");return 0;
         }catch(Exception e){Console.WriteLine(e);return 1;}
+    }
+    static void TestDetailWindow(FoundationStrip.Panel panel,string root)
+    {
+        var before=Codec.Write(panel.Draft);var dialog=new DetailWindow(panel,s=>{});dialog.ShowActivated=false;dialog.ShowInTaskbar=false;dialog.Opacity=0;dialog.Show();
+        foreach(var width in new[]{1160,850}){dialog.Width=width;dialog.UpdateLayout();var grid=Descendants(dialog).OfType<DataGrid>().Single();if(grid.Columns.Count!=11||grid.Items.Count!=panel.Draft.Footings.Count(f=>!f.PadOnly))throw new Exception("Detail table does not match source");var content=(FrameworkElement)dialog.Content;content.Margin=new Thickness(0);dialog.UpdateLayout();var image=new RenderTargetBitmap((int)content.ActualWidth,(int)content.ActualHeight,96,96,PixelFormats.Pbgra32);image.Render(content);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));using(var file=File.Create(Path.Combine(root,"detail-dialog-"+width+".png")))png.Save(file);}
+        dialog.Close();if(before!=Codec.Write(panel.Draft))throw new Exception("Opening detail dialog mutated source");
+        if(DetailExport.Quote("C:\\folder with space\\")!="\"C:\\folder with space\\\\\"")throw new Exception("Windows trailing slash quoting failed");
+    }
+    static void TestDetailBatch(string root,string template)
+    {
+        var p=new Project();for(int i=0;i<4;i++){var f=new Footing{Code="MB"+(i+1).ToString("00"),A=new V(0,i*5000),B=new V(6500,i*5000),Section=new Section{Width=new[]{1000,1200,1500,900}[i],Height=new[]{600,700,800,650}[i],Root=i==0?350:400,Side=i%2==0?0:-1}};p.Footings.Add(f);}
+        var settings=new DetailSettings{TemplateFile=template};settings.Overrides[p.Footings[2].Id]=new DetailOverride{YardToZero=600,YardToBeam=500};settings.Overrides[p.Footings[3].Id]=new DetailOverride{YardToBeam=600,Spacing=180};p.DetailSettings=settings;
+        for(int i=0;i<5;i++){
+            double width=i<2?300:220;var section=Project.NewBeamPreset(i==4?"DT1":"D1");section.Beam=section.Width=width;section.Height=new[]{700,450,400,300,450}[i];section.Lean=i==1?80:100;section.Side=new[]{0,-1,0,1,0}[i];
+            var f=new Footing{Code=i==4?"DT01":"DM"+(i+1).ToString("00"),A=new V(0,30000+i*5000),B=new V(new[]{6500,5030,4000,3250,1260}[i],30000+i*5000),BeamOnly=true,Stair=i==4,Section=section};p.Footings.Add(f);
+            if(i==1)settings.Overrides[f.Id]=new DetailOverride{Spacing=180};if(i==3)settings.Overrides[f.Id]=new DetailOverride{TopLevel=-1050};
+        }
+        File.WriteAllText(Path.Combine(root,"detail-source-project.json"),Codec.Write(p));var jobs=DetailData.Create(p,settings,p.Footings.Select(f=>f.Id));
+        var output=System.Threading.Tasks.Task.Run(()=>DetailExport.Run(settings,jobs,Path.Combine(root,"detail-runtime"),s=>Console.WriteLine(s))).GetAwaiter().GetResult();
+        if(Directory.GetFiles(output,"*.dwg").Length!=jobs.Count||!File.Exists(Path.Combine(output,"complete.txt")))throw new Exception("Batch incomplete");
+        var evidence=Path.Combine(root,"details","validated-batch");Directory.CreateDirectory(evidence);foreach(var file in Directory.GetFiles(output))File.Copy(file,Path.Combine(evidence,Path.GetFileName(file)),true);
+        Console.WriteLine("PASS table snapshot → "+jobs.Count+" temporary native footing/B30/B22/stair details for current-DWG insertion, FIELD/tag/hatch checks: "+output);
     }
     static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject node){for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++){var child=VisualTreeHelper.GetChild(node,i);yield return child;foreach(var descendant in Descendants(child))yield return descendant;}}
     static void TestComponents(FoundationStrip.Panel panel)

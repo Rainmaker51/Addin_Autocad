@@ -14,6 +14,7 @@ foreach($name in @('domain-result.txt','native-result.txt','ui-result.txt')){
  $result=Get-Content -LiteralPath (Join-Path $run $name) -Raw -Encoding UTF8
  if($result -notmatch 'PASS' -or $result -match 'FAIL|Exception'){throw ('Validation incomplete: '+$name)}
 }
+if((Get-Content -LiteralPath (Join-Path $run 'native-result.txt') -Raw) -notmatch 'PASS direct CAD save/reopen'){throw 'Direct CAD detail integration must pass before packaging'}
 $warehouse=(Get-Content -LiteralPath (Join-Path $ManagerRepo 'warehouse.local.json') -Raw -Encoding UTF8|ConvertFrom-Json).path
 $dev=Join-Path $warehouse 'Tools/dotnet/_Development/FoundationStrip'
 $working=Join-Path $dev ('working/'+$BuildId)
@@ -33,6 +34,13 @@ if(Test-Path -LiteralPath $target){throw 'Sealed build already exists; verify/re
 $validation=Join-Path $working 'validation';New-Item -ItemType Directory -Path $validation -Force|Out-Null
 foreach($name in @('domain-result.txt','native-result.txt','ui-result.txt','panel-1440.png','panel-1000.png','foundation-fixture.dwg','test-run.json','schedule-fixture.xlsx','beam-schedule.xlsx')){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}
 foreach($name in @('partial-grid-preview.png','partial-grid-fixture.dwg','curved-background-fixture.dwg','components-preview.png','components-fixture.dwg','components-schedule.xlsx')){if(Test-Path -LiteralPath (Join-Path $run $name)){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}}
+foreach($name in @('detail-dialog-1160.png','detail-dialog-850.png','detail-source-project.json','detail-cancel-result.txt','stair-base-result.txt','details-in-current-drawing.dwg','details-in-current-drawing-reopened.dwg','details-in-current-drawing.png')){if(Test-Path -LiteralPath (Join-Path $run $name)){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}}
+if(Test-Path -LiteralPath (Join-Path $run 'details')){
+ $batches=@(Get-ChildItem -LiteralPath (Join-Path $run 'details') -Directory|Where-Object {Test-Path -LiteralPath (Join-Path $_.FullName 'complete.txt')})
+ if($batches.Count -ne 1){throw 'Expected one complete detail validation batch'}
+ $detailEvidence=Join-Path $validation 'details';New-Item -ItemType Directory -Path $detailEvidence|Out-Null
+ Get-ChildItem -LiteralPath $batches[0].FullName -File|ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $detailEvidence}
+}
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination (Join-Path $working 'NOTES.md')
 Copy-Item -LiteralPath (Join-Path $project 'docs/SPEC.md') -Destination (Join-Path $working 'SPEC.md')
 $utf8=New-Object Text.UTF8Encoding($false)
@@ -75,7 +83,7 @@ try{
   source=@{baseCommit=$base;dirty=$true;patch='source.patch';patchSha256=(Get-FileHash -LiteralPath $patchPath -Algorithm SHA256).Hash.ToLowerInvariant();patchCheck='passed';files=@($sourceFiles|ForEach-Object {@{path=$_;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()}})};
   bundleFingerprint=$fingerprint;fingerprintAlgorithm='SHA-256 of OrdinalIgnoreCase filename TAB lowercase SHA-256 LF';files=$items;
   catalog=@{revision=$catalog.Revision;sha256=(Get-FileHash -LiteralPath $catalogFile -Algorithm SHA256).Hash.ToLowerInvariant();selected=$false;toolId=($catalog.Items|Where-Object {$_.RelativePath -like '*FoundationStrip.dll' -and -not $_.DeletedUtc}|Select-Object -First 1 -ExpandProperty Id)};
-  validation=@{domain=$domainLines[-1];native=(@($nativeLines|Where-Object {$_ -like 'PASS*'}).Count.ToString()+' workflows passed');wpf='DataGrid commit/cancel, Undo/Redo, independent component presets/insertion, exact left extension and total length, orthogonal constraint and projection snap, two sizes and component/partial-axis previews';components='MD/DT numbering, four schedules, isolated footing dimensions, hidden beam rails and schema-3 migration tested';axisAdapter='read-only Axis NOD schemas 1/2; complete and partial fixtures';background='Arc, bulged Polyline/Polyline2d, scaled/rotated block, skipped annotations, change detection';guiManager='not yet verified';secondMachine='not tested'}
+  validation=@{domain=$domainLines[-1];native=(@($nativeLines|Where-Object {$_ -like 'PASS*'}).Count.ToString()+' workflows passed');wpf='DataGrid commit/cancel, Undo/Redo, independent component presets/insertion, exact left extension and total length, orthogonal constraint and projection snap, two sizes and component/partial-axis previews, detail dialog at 1160/850';details='Nine table-derived footing/B30/B22/stair details inserted together into the current DWG fixture, two-column non-overlapping placement at selected anchor, existing CAD preserved; direct-DWG save/reopen verifies original dynamic steel tags/ATT values and FIELD evaluations with symbol-name conflicts, five steel tags/three hatches per footing and three steel tags/two hatches per beam; DM shares footing level, stair top plus/minus zero with original 330x140 base and 530x100 lean layer; placement rollback and detail metadata isolation verified';components='MD/DT numbering, four schedules, isolated footing dimensions, hidden beam rails and schema-3 migration tested';axisAdapter='read-only Axis NOD schemas 1/2; complete and partial fixtures';background='Arc, bulged Polyline/Polyline2d, scaled/rotated block, skipped annotations, change detection';guiManager='not yet verified';secondMachine='not tested'}
  }
  [IO.File]::WriteAllText((Join-Path $working 'manifest.json'),($manifest|ConvertTo-Json -Depth 8),$utf8)
 }finally{Pop-Location}
