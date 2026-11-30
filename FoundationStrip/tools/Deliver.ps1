@@ -32,7 +32,7 @@ $target=Join-Path $dev ('versions/'+$version+'/build-'+$fingerprint.Substring(0,
 if(Test-Path -LiteralPath $target){throw 'Sealed build already exists; verify/reuse it instead of overwriting'}
 $validation=Join-Path $working 'validation';New-Item -ItemType Directory -Path $validation -Force|Out-Null
 foreach($name in @('domain-result.txt','native-result.txt','ui-result.txt','panel-1440.png','panel-1000.png','foundation-fixture.dwg','test-run.json','schedule-fixture.xlsx','beam-schedule.xlsx')){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}
-foreach($name in @('partial-grid-preview.png','partial-grid-fixture.dwg','curved-background-fixture.dwg')){if(Test-Path -LiteralPath (Join-Path $run $name)){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}}
+foreach($name in @('partial-grid-preview.png','partial-grid-fixture.dwg','curved-background-fixture.dwg','components-preview.png','components-fixture.dwg','components-schedule.xlsx')){if(Test-Path -LiteralPath (Join-Path $run $name)){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}}
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination (Join-Path $working 'NOTES.md')
 Copy-Item -LiteralPath (Join-Path $project 'docs/SPEC.md') -Destination (Join-Path $working 'SPEC.md')
 $utf8=New-Object Text.UTF8Encoding($false)
@@ -40,13 +40,33 @@ Push-Location $workspace
 try{
  $base=(& git rev-parse HEAD).Trim()
  $sourceFiles=@(& rg --files --hidden FoundationStrip|ForEach-Object {$_.Replace('\','/')}|Sort-Object)
- $patch=New-Object Text.StringBuilder
- foreach($file in $sourceFiles){$lines=& git -c core.autocrlf=false diff --no-index -- NUL $file 2>$null;if($LASTEXITCODE -gt 1){throw ('Cannot capture source '+$file)};[void]$patch.Append(($lines -join "`n")+"`n")}
- $patchPath=Join-Path $working 'source.patch';[IO.File]::WriteAllText($patchPath,$patch.ToString(),$utf8)
- $check='.tools/test-runs/'+$RunId+'/patch-check'
+ function Read-GitDiff([string]$gitArguments){
+  $start=New-Object Diagnostics.ProcessStartInfo;$start.FileName='git';$start.Arguments=$gitArguments;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true;$start.StandardOutputEncoding=$utf8
+  $process=[Diagnostics.Process]::Start($start);try{$output=$process.StandardOutput.ReadToEnd();$errorText=$process.StandardError.ReadToEnd();$process.WaitForExit();if($process.ExitCode -gt 1){throw $errorText};return $output}finally{$process.Dispose()}
+ }
+ $check='.tools/test-runs/'+$RunId+'/patch-check-'+$BuildId
  New-Item -ItemType Directory -Path $check -Force|Out-Null
- & git apply --check ('--directory='+$check) $patchPath
+ $baseFiles=@(& git ls-tree -r --name-only $base -- FoundationStrip)
+ if($baseFiles.Count){$archive=Join-Path $run 'source-base.tar';& git archive --format=tar ('--output='+$archive) $base -- FoundationStrip;if($LASTEXITCODE -ne 0){throw 'Cannot archive source base'};& tar -xf $archive -C $check;if($LASTEXITCODE -ne 0){throw 'Cannot reconstruct source base'}}
+ $patch=New-Object Text.StringBuilder
+ # Compare actual bytes against the archived base. This also captures Windows CRLF
+ # accurately, independently of core.autocrlf and whether source was previously untracked.
+ foreach($file in @($sourceFiles+$baseFiles|Sort-Object -Unique)){
+  if($file.Contains('"')){throw 'Unsupported quote in source filename'}
+  $prior=$check+'/'+$file;$current=$file
+  if(-not(Test-Path -LiteralPath $prior)){$prior='NUL'}
+  if(-not(Test-Path -LiteralPath $current)){$current='NUL'}
+  if($prior -ne 'NUL' -and $current -ne 'NUL' -and (Get-FileHash -LiteralPath $prior).Hash -eq (Get-FileHash -LiteralPath $current).Hash){continue}
+  $diff=Read-GitDiff ('-c core.autocrlf=false diff --binary --no-index --no-renames -- "'+$prior+'" "'+$current+'"')
+  [void]$patch.Append($diff.Replace('a/'+$check+'/','a/').Replace('b/'+$check+'/','b/'))
+ }
+ $patchPath=Join-Path $working 'source.patch';[IO.File]::WriteAllText($patchPath,$patch.ToString(),$utf8)
+ & git -c core.autocrlf=false apply --check ('--directory='+$check) $patchPath
  if($LASTEXITCODE -ne 0){throw 'Source patch cannot reconstruct clean tree'}
+ & git -c core.autocrlf=false apply ('--directory='+$check) $patchPath
+ if($LASTEXITCODE -ne 0){throw 'Source patch application failed'}
+ foreach($file in $sourceFiles){if((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath (Join-Path $check $file)).Hash){throw ('Reconstructed source hash mismatch: '+$file)}}
+ if((& git rev-parse HEAD).Trim() -ne $base){throw 'Source base changed during packaging'}
  $catalogFile=Join-Path $warehouse 'Tools/catalog.json';$catalog=Get-Content -LiteralPath $catalogFile -Raw -Encoding UTF8|ConvertFrom-Json
  $domainLines=[IO.File]::ReadAllLines((Join-Path $run 'domain-result.txt'))
  $nativeLines=[IO.File]::ReadAllLines((Join-Path $run 'native-result.txt'))
@@ -55,7 +75,7 @@ try{
   source=@{baseCommit=$base;dirty=$true;patch='source.patch';patchSha256=(Get-FileHash -LiteralPath $patchPath -Algorithm SHA256).Hash.ToLowerInvariant();patchCheck='passed';files=@($sourceFiles|ForEach-Object {@{path=$_;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()}})};
   bundleFingerprint=$fingerprint;fingerprintAlgorithm='SHA-256 of OrdinalIgnoreCase filename TAB lowercase SHA-256 LF';files=$items;
   catalog=@{revision=$catalog.Revision;sha256=(Get-FileHash -LiteralPath $catalogFile -Algorithm SHA256).Hash.ToLowerInvariant();selected=$false;toolId=($catalog.Items|Where-Object {$_.RelativePath -like '*FoundationStrip.dll' -and -not $_.DeletedUtc}|Select-Object -First 1 -ExpandProperty Id)};
-  validation=@{domain=$domainLines[-1];native=(@($nativeLines|Where-Object {$_ -like 'PASS*'}).Count.ToString()+' workflows passed');wpf='actual DataGrid commit/cancel, isolated edits and invalid-value rollback, axis bay/total dimensions, responsive fields, compact section, batch edit, Undo/Redo, two rendered sizes and partial-axis preview passed';axisAdapter='read-only Axis NOD schemas 1/2; native schema-2 complete and partial fixtures tested';background='Arc, bulged Polyline/Polyline2d, scaled/rotated block, ignored annotation and change detection tested';guiManager='not yet verified';secondMachine='not tested'}
+  validation=@{domain=$domainLines[-1];native=(@($nativeLines|Where-Object {$_ -like 'PASS*'}).Count.ToString()+' workflows passed');wpf='DataGrid commit/cancel, Undo/Redo, independent component presets/insertion, exact left extension and total length, orthogonal constraint and projection snap, two sizes and component/partial-axis previews';components='MD/DT numbering, four schedules, isolated footing dimensions, hidden beam rails and schema-3 migration tested';axisAdapter='read-only Axis NOD schemas 1/2; complete and partial fixtures';background='Arc, bulged Polyline/Polyline2d, scaled/rotated block, skipped annotations, change detection';guiManager='not yet verified';secondMachine='not tested'}
  }
  [IO.File]::WriteAllText((Join-Path $working 'manifest.json'),($manifest|ConvertTo-Json -Depth 8),$utf8)
 }finally{Pop-Location}

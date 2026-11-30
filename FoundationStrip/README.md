@@ -1,10 +1,20 @@
-# FoundationStrip 0.3.1 — Móng băng
+# FoundationStrip 0.4.0 — Móng băng
 
 Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài. Source của công cụ này nằm hoàn toàn trong thư mục `FoundationStrip`.
 
 Đặc tả đã duyệt: [docs/SPEC.md](docs/SPEC.md).
 
-## Thay đổi 0.3.1
+## Thay đổi 0.4.0
+
+- Ba nhóm thông số riêng: Dầm riêng, Móng đơn, Dầm chân thang; độc lập với tiết diện móng băng. Lưu bộ thông số tạo mới, nạp từ cấu kiện đã chọn, hoặc áp thông số cho các cấu kiện cùng nhóm đang chọn. Thay thông số tạo mới không tự sửa cấu kiện đã vẽ; tất cả được lưu vào DWG khi Áp dụng vào CAD.
+- Dầm riêng và dầm chân thang có B/H, cao độ, dày lót, nhô cạnh và nhô đầu/cuối. Mặc định B=220, H=300, lót dày 100, nhô 55 mm. Chọn Giữa cho lót hai bên; chọn Biên trái/phải để chỉ nhô vào phía đó theo hướng A→B. Các giá trị đều nhập được.
+- Móng đơn bản chữ nhật: B/L mặc định 1000×1000 mm, nhập dày móng, cao độ, lót, góc đặt. Chọn tâm trên preview hoặc trong CAD. Vẽ kích thước hai phương; bản này chưa sinh chi tiết cốt thép/cổ cột. Móng đơn sát nhau vẫn là các mã riêng, không gộp thành móng băng.
+- Mã độc lập MB / DM / MD / DT; bảng CAD và worksheet Excel riêng. Móng đơn thống kê theo từng móng, B/L/dày và tổng số lượng; không cộng chiều dài móng đơn vào bảng móng băng.
+- Bắt điểm có thêm phép chiếu lên đoạn tim trục/đường nền, không chỉ các đầu và giao điểm. Bật Bắt điểm để sử dụng. Trục cục bộ vẫn giữ phạm vi thật, không bắt vào đường kéo dài ảo.
+- Kéo nút đầu/cuối tuân theo Khóa phương X/Y. Nhóm Kéo dài/rút ngắn chính xác: chọn đầu A/B hoặc trái/phải/trên/dưới; nhập số mm thêm/bớt, hoặc đặt tổng chiều dài theo tuyến; giữ đầu còn lại. Ví dụ MB05 kéo trái thêm 500: chọn MB05 → Bên trái → Theo tuyến → 500 → Kéo dài/rút ngắn. Muốn kéo tự do, tắt Khóa phương.
+- Cắt nét dầm và lót bị khuất trong phạm vi đế móng băng/móng đơn. Đây là quy ước thể hiện mặt bằng: không xóa tuyến thiết kế, không chia mã, không trừ chiều dài thống kê. Nét ngoài phạm vi đế được giữ; không tạo cạnh bịt giả tại chỗ cắt. Không suy luận va chạm/kết cấu theo cao độ. Cấu kiện đang chọn vẫn có khung chọn để chỉnh tuyến đầy đủ.
+- Schema 4 đọc schema 1–3. Dầm riêng cũ giữ B/H/cao độ và được bổ sung lót mặc định 100 dày, nhô 55 khi nạp dữ liệu cũ; xem lại và chỉnh trước khi Áp dụng. Không dùng bản 0.3.x ghi ngược DWG đã nâng schema 4. Xóa toàn bộ cũng xóa MD/DT và giữ các bộ thông số tạo mới.
+## Lịch sử 0.3.1
 
 - Nền CAD đọc Arc, Circle và Polyline/Polyline2d đơn có cung, kể cả trong block xoay/đổi tỷ lệ. Cung được chia đoạn tham chiếu với sai lệch dây cung tối đa khoảng 2 mm; không dùng các đoạn này tạo tuyến móng cong. Tuyến móng/trục vẫn chỉ nhận cạnh thẳng.
 - Bỏ qua và báo các đối tượng nền chưa hỗ trợ thay vì hủy cả vùng chọn. Chữ, hatch, dim không được vẽ lại trong nền. Khi không có nét hợp lệ, giữ nguyên nền cũ. Nét 3D nghiêng, block quá lớn hoặc nền vượt giới hạn vẫn báo lỗi.

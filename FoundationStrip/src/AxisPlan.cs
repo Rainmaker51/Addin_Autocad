@@ -81,7 +81,7 @@ namespace FoundationStrip
         {
             var generated=Generate(edge,middle,faceX,faceY);var existing=project.Footings.Where(f=>!string.IsNullOrEmpty(f.AxisKey)).ToList();int preserved=0;
             var protectedMembers=existing.Where(o=>!overwrite&&o.AutoStamp!=Stamp(o)).Select(o=>Codec.Clone(o)).ToList();
-            var next=project.Footings.Where(f=>string.IsNullOrEmpty(f.AxisKey)||f.BeamOnly).ToList();
+            var next=project.Footings.Where(f=>string.IsNullOrEmpty(f.AxisKey)||f.BeamOnly||f.PadOnly).ToList();
             foreach(var f in generated){var old=existing.FirstOrDefault(o=>o.AxisKey==f.AxisKey);if(old!=null){if(!overwrite&&old.AutoStamp!=Stamp(old)){next.Add(Codec.Clone(old));preserved++;continue;}f.Id=old.Id;f.Code=old.Code;f.LabelOffset=old.LabelOffset;f.DimOffset=old.DimOffset;f.Note=old.Note;}
                 else f.Code=null;project.Number(f);next.Add(f);
             }

@@ -15,7 +15,7 @@ namespace FoundationStrip
         internal static Project Load(Database db,Transaction tx)
         {
             var nod=(DBDictionary)tx.GetObject(db.NamedObjectsDictionaryId,OpenMode.ForRead);if(!nod.Contains(Key))return new Project();
-            var rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForRead);using(var data=rec.Data){var p=Codec.Read<Project>(string.Concat(data.AsArray().Select(v=>(string)v.Value)));if(p.Schema<1||p.Schema>3)throw new InvalidOperationException("DWG dùng schema móng chưa được hỗ trợ.");p.Schema=3;return p;}
+            var rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForRead);using(var data=rec.Data){var p=Codec.Read<Project>(string.Concat(data.AsArray().Select(v=>(string)v.Value)));if(p.Schema<1||p.Schema>4)throw new InvalidOperationException("DWG dùng schema móng chưa được hỗ trợ.");if(p.Schema<4)foreach(var f in p.Footings.Where(f=>f.BeamOnly)){f.Section.Lean=100;f.Section.Overhang=55;f.LeanStart=f.LeanEnd=55;}p.Schema=4;return p;}
         }
         internal static void Save(Database db,Transaction tx,Project p)
         {
@@ -90,7 +90,7 @@ namespace FoundationStrip
         internal static Project Clear(Database db,Transaction tx,Project draft,int expected)
         {
             var saved=Load(db,tx);if(saved.Revision!=expected)throw new InvalidOperationException("Dữ liệu DWG đã đổi. Đọc lại trước khi xóa.");EraseOwned(db,tx,saved);
-            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.Outputs.Clear();clean.NextNumber=clean.NextBeamNumber=1;clean.Schema=3;clean.Revision=saved.Revision+1;Save(db,tx,clean);return clean;
+            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.Outputs.Clear();clean.NextNumber=clean.NextBeamNumber=clean.NextPadNumber=clean.NextStairNumber=1;clean.Schema=4;clean.Revision=saved.Revision+1;Save(db,tx,clean);return clean;
         }
         internal static void Apply(Database db,Transaction tx,Project draft,int expected,Library.Resolved assets,bool restore=false)
         {
@@ -104,17 +104,16 @@ namespace FoundationStrip
             draft.Outputs.Clear();
             Func<V,Point3d> point=v=>new Point3d(v.X+draft.Origin.X,v.Y+draft.Origin.Y,0);
             Action<Entity,string,string> put=(e,role,id)=>{e.SetDatabaseDefaults(db);e.LayerId=assets.Ids[role];ms.AppendEntity(e);tx.AddNewlyCreatedDBObject(e,true);draft.Outputs.Add(new OutputRef{Handle=e.Handle.ToString(),FootingId=id});};
-            foreach(string role in new[]{"lean","base","beam"}){if(role=="lean"&&!draft.ShowLean)continue;foreach(var polygon in Shapes.Union(draft.Footings,role)){
-                var poly=new Polyline();for(int i=0;i<polygon.Length;i++)poly.AddVertexAt(i,new Point2d(polygon[i].X+draft.Origin.X,polygon[i].Y+draft.Origin.Y),0,0,0);poly.Closed=true;put(poly,role,null);
-            }}
+            foreach(string role in new[]{"lean","base","beam"}){if(role=="lean"&&!draft.ShowLean)continue;foreach(var line in Shapes.DrawingLines(draft.Footings,role))put(new Line(point(line.Item1),point(line.Item2)),role,null);}
             if(draft.ShowSlope)foreach(var slope in Shapes.SlopeNetwork(draft.Footings))put(new Line(point(slope.Item1),point(slope.Item2)),"slope",null);
             foreach(var f in draft.Footings){
                 if(draft.ShowLabel){var text=new DBText{Position=point((f.A+f.B)*0.5+f.Offset(f.LabelOffset)),TextString=f.Code+" · "+f.Type,Height=2.5*draft.Scale};put(text,"annotation",f.Id);text.TextStyleId=assets.Ids["text"];}
                 if(draft.ShowDim){var dim=new AlignedDimension(point(f.A),point(f.B),point((f.A+f.B)*0.5+f.Offset(f.DimOffset)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.DimensionStyle=assets.Ids["dimstyle"];dim.RecomputeDimensionBlock(true);}
+                if(draft.ShowDim&&f.PadOnly){var c=(f.A+f.B)*0.5;var dim=new AlignedDimension(point(c-f.N*f.Width/2),point(c+f.N*f.Width/2),point(c+f.Direction*(f.Length/2+400)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.RecomputeDimensionBlock(true);}
             }
             double tableY=draft.Footings.Count==0?0:draft.Footings.SelectMany(f=>f.Outline("lean")).Max(v=>v.Y);
-            if(draft.ShowTable)foreach(bool beams in new[]{false,true}){var subset=new Project{Footings=draft.Footings.Where(f=>f.BeamOnly==beams).ToList()};if(subset.Footings.Count==0)continue;var rows=Schedule.Rows(subset);var table=new Table();table.SetDatabaseDefaults(db);table.SetSize(rows.Length+3,9);table.SetRowHeight(8*draft.Scale);table.SetColumnWidth(28*draft.Scale);var all=draft.Footings.SelectMany(f=>f.Outline("lean")).ToList();table.Position=point(new V(all.Max(v=>v.X)+1000,tableY));
-                table.Cells[0,0].TextString=beams?"THỐNG KÊ DẦM MÓNG RIÊNG":"THỐNG KÊ CHIỀU DÀI MÓNG";for(int c=0;c<9;c++)table.Cells[1,c].TextString=Schedule.Headers[c];for(int r=0;r<rows.Length;r++)for(int c=0;c<9;c++)table.Cells[r+2,c].TextString=rows[r][c];table.Cells[rows.Length+2,1].TextString="TỔNG L (gồm đoạn giao)";table.Cells[rows.Length+2,7].TextString=(subset.Footings.Sum(f=>f.Length)/1000).ToString("0.000",CultureInfo.InvariantCulture);
+            if(draft.ShowTable)foreach(string group in new[]{"strip","beam","pad","stair"}){var subset=new Project{Footings=draft.Footings.Where(f=>f.Group==group).ToList()};if(subset.Footings.Count==0)continue;var rows=Schedule.Rows(subset);var table=new Table();table.SetDatabaseDefaults(db);table.SetSize(rows.Length+3,9);table.SetRowHeight(8*draft.Scale);table.SetColumnWidth(28*draft.Scale);var all=draft.Footings.SelectMany(f=>f.Outline("lean")).ToList();table.Position=point(new V(all.Max(v=>v.X)+1000,tableY));
+                table.Cells[0,0].TextString=group=="beam"?"THỐNG KÊ DẦM MÓNG RIÊNG":group=="pad"?"THỐNG KÊ MÓNG ĐƠN":group=="stair"?"THỐNG KÊ DẦM CHÂN THANG":"THỐNG KÊ CHIỀU DÀI MÓNG";for(int c=0;c<9;c++)table.Cells[1,c].TextString=Schedule.HeadersFor(group)[c];for(int r=0;r<rows.Length;r++)for(int c=0;c<9;c++)table.Cells[r+2,c].TextString=rows[r][c];table.Cells[rows.Length+2,1].TextString=group=="pad"?"TỔNG SỐ MÓNG: "+subset.Footings.Count:"TỔNG L (gồm đoạn giao)";table.Cells[rows.Length+2,7].TextString=group=="pad"?"":(subset.Footings.Sum(f=>f.Length)/1000).ToString("0.000",CultureInfo.InvariantCulture);
                 for(int r=0;r<table.Rows.Count;r++)for(int c=0;c<table.Columns.Count;c++){table.Cells[r,c].TextHeight=2.5*draft.Scale;table.Cells[r,c].TextStyleId=assets.Ids["text"];}
                 table.GenerateLayout();put(table,"annotation",null);tableY-=table.Height+500;
             }

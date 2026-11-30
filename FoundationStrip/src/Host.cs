@@ -70,8 +70,8 @@ namespace FoundationStrip
             try{
                 if(action!="clear-all")panel.Flush();using(doc.LockDocument()){
                     if(action=="clear-all"){
-                        if(MessageBox.Show("Xóa toàn bộ móng và dầm riêng, mã và bảng thống kê của addin trong DWG này?\nHệ trục, nền CAD, loại tiết diện và thư viện được giữ. Hình đã mất được bỏ qua. Các hình khác không bị xóa.\nCó thể dùng Undo CAD để khôi phục ngay sau thao tác.","Xóa toàn bộ để làm lại",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-                        Project clean;using(var tx=doc.Database.TransactionManager.StartTransaction()){clean=Cad.Clear(doc.Database,tx,panel.Draft,panel.Baseline.Revision);tx.Commit();}drafts.Remove(doc);panel.ResetAfterClear(clean);doc.Editor.Regen();panel.Status.Text="Đã xóa toàn bộ dữ liệu/hình móng và dầm riêng; giữ trục, nền, loại và thư viện. Có thể bố trí lại từ MB01 / DM01.";return;
+                        if(MessageBox.Show("Xóa toàn bộ móng băng, móng đơn, dầm riêng, dầm chân thang, mã và bảng thống kê của addin trong DWG này?\nHệ trục, nền CAD, loại tiết diện, bộ thông số riêng và thư viện được giữ. Hình đã mất được bỏ qua. Các hình khác không bị xóa.\nCó thể dùng Undo CAD để khôi phục ngay sau thao tác.","Xóa toàn bộ để làm lại",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+                        Project clean;using(var tx=doc.Database.TransactionManager.StartTransaction()){clean=Cad.Clear(doc.Database,tx,panel.Draft,panel.Baseline.Revision);tx.Commit();}drafts.Remove(doc);panel.ResetAfterClear(clean);doc.Editor.Regen();panel.Status.Text="Đã xóa toàn bộ dữ liệu/hình móng và dầm riêng; giữ trục, nền, loại và thư viện. Có thể bố trí lại từ MB01 / DM01 / MD01 / DT01.";return;
                     }
                     if(action=="library"){ReadLibrary(true);return;}
                     if(action=="save-library"){Library.SaveSettings(panel.Draft.Bindings,libraryRevision);libraryRevision++;loadedBindings=Codec.Clone(panel.Draft.Bindings);panel.Status.Text="Đã lưu lựa chọn thư viện theo Manager ID.";return;}
@@ -101,7 +101,7 @@ namespace FoundationStrip
                         var f=panel.Draft.Footings.OrderBy(x=>V.Distance(p,x.A,x.B)).FirstOrDefault();if(f!=null){panel.Preview.Selected=new HashSet<string>{f.Id};panel.Preview.SelectionChanged();panel.Preview.Fit(new[]{f});}return;
                     }
                     if(action=="place"){var p=Point(doc,"Chọn mốc đặt mặt bằng (mốc 0,0 của preview)");panel.Change(()=>{panel.Draft.Origin=p;panel.Draft.Placed=true;});return;}
-                    if(action=="points"||action=="beam-points"){var a=Point(doc,"Đầu tuyến tim dầm móng");var b=Point(doc,"Cuối tuyến tim dầm móng");panel.Add(a,b,action=="beam-points");panel.Preview.Fit();return;}
+                    if(action=="pad-point"){panel.AddPad(Point(doc,"Chọn tâm móng đơn"));panel.Preview.Fit();return;}if(action=="points"||action=="beam-points"||action=="stair-points"){var a=Point(doc,"Đầu tuyến tim dầm móng");var b=Point(doc,"Cuối tuyến tim dầm móng");if(action=="points")panel.Add(a,b);else panel.AddComponent(a,b,action=="stair-points"?"stair":"beam");panel.Preview.Fit();return;}
                     if(action=="background"||action=="import"){
                         var result=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding=action=="background"?"\nChọn nền trục / cột 2D: ":"\nChọn Line / Polyline tuyến tim dầm: "});if(result.Status!=PromptStatus.OK)return;
                         var lines=new List<BackgroundLine>();var skipped=new List<string>();using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction()){foreach(var id in result.Value.GetObjectIds()){var e=(Entity)tx.GetObject(id,OpenMode.ForRead);if(e.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))throw new InvalidOperationException("Chọn đối tượng trực tiếp trong Model.");if(action=="import"&&!(e is Line)&&!(e is Polyline))throw new InvalidOperationException("Tuyến chỉ nhận Line / Polyline cạnh thẳng.");lines.AddRange(action=="background"?Cad.BackgroundLines(e,tx,skipped):Cad.Lines(e,tx));if(lines.Count>10000)throw new InvalidOperationException("Nền quá nhiều nét; chọn phạm vi nhỏ hơn.");}}
@@ -117,7 +117,7 @@ namespace FoundationStrip
                         var candidate=Codec.Clone(panel.Draft);candidate.Normalize();if(candidate.Validate().Count>0)throw new InvalidOperationException(string.Join("\n",candidate.Validate()));
                         // Complete all work in one command transaction; rollback also restores erased output.
                         using(var tx=doc.Database.TransactionManager.StartTransaction())using(var assets=Library.Import(doc.Database,tx,candidate.Bindings)){Cad.Apply(doc.Database,tx,candidate,panel.Baseline.Revision,assets,action=="restore");tx.Commit();}
-                        drafts.Remove(doc);panel.Set(candidate);doc.Editor.Regen();panel.Status.Text="Đã áp dụng "+candidate.Footings.Count+" móng. Save DWG để giữ dữ liệu và liên kết.";
+                        drafts.Remove(doc);panel.Set(candidate);doc.Editor.Regen();panel.Status.Text="Đã áp dụng "+candidate.Footings.Count+" cấu kiện. Save DWG để giữ dữ liệu và liên kết.";
                     }
                 }
             }catch(System.Exception ex){panel.Status.Text=(ex is Rainmaker.Library.Reader.LibraryReadException re?re.Code+" · ":"")+ex.Message;doc.Editor.WriteMessage("\nFoundationStrip: "+panel.Status.Text);}

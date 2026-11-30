@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Autodesk.AutoCAD.DatabaseServices;
+using FoundationStrip;
+using Section=FoundationStrip.Section;
+
+internal static class ComponentTests
+{
+    internal static void Run(string root,string app,Dictionary<string,Binding> bindings,List<string> passes)
+    {
+        using(var db=new Database(true,true)){
+            db.Insunits=UnitsValue.Millimeters;db.DisableUndoRecording(false);var p=new Project{Bindings=bindings};
+            p.Footings.Add(new Footing{A=new V(2500,-2000),B=new V(2500,2000)});
+            var beam=new Footing{A=new V(0,0),B=new V(5000,0),BeamOnly=true,Section=Project.NewBeamPreset("D1"),LeanStart=55,LeanEnd=55};p.Footings.Add(beam);
+            p.Footings.Add(new Footing{A=new V(10000,0),B=new V(11000,0),PadOnly=true,Section=p.PadPreset.Copy()});
+            p.Footings.Add(new Footing{A=new V(0,6000),B=new V(2500,6000),BeamOnly=true,Stair=true,Section=p.StairPreset.Copy(),LeanStart=55,LeanEnd=55});p.Normalize();
+            using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,bindings,app)){Cad.Apply(db,tx,p,0,assets);tx.Commit();}
+            using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
+                var saved=Cad.Load(db,tx);Cad.VerifyExisting(db,tx,saved);var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var entities=ms.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).ToList();
+                if(saved.Schema!=4||saved.Footings.Count!=4||entities.OfType<Table>().Count()!=4||entities.OfType<AlignedDimension>().Count()!=5)throw new Exception("Four component tables or pad two dimensions missing");
+                var rails=entities.OfType<Line>().Where(l=>Math.Abs(l.StartPoint.Y-l.EndPoint.Y)<0.01&&Math.Abs(Math.Abs(l.StartPoint.Y)-110)<0.01).ToList();if(rails.Count!=4||rails.Any(l=>Math.Max(l.StartPoint.X,l.EndPoint.X)>1900.01&&Math.Min(l.StartPoint.X,l.EndPoint.X)<3099.99))throw new Exception("Native DM rails remain beneath footing");
+                if(saved.Footings.Single(f=>f.Group=="beam").Length!=5000||saved.Footings.Single(f=>f.Group=="stair").Section.Lean!=100||saved.Footings.Single(f=>f.Group=="pad").Width!=1000)throw new Exception("Component parameters/length lost");
+            }
+            db.SaveAs(Path.Combine(root,"components-fixture.dwg"),DwgVersion.Current);
+            using(var tx=db.TransactionManager.StartTransaction()){var clear=Cad.Clear(db,tx,p,p.Revision);if(clear.Footings.Count!=0||clear.NextPadNumber!=1||clear.NextStairNumber!=1||clear.BeamPreset.Overhang!=55)throw new Exception("Clear component state failed");tx.Commit();}
+        }
+        using(var db=new Database(false,true)){db.ReadDwgFile(Path.Combine(root,"components-fixture.dwg"),FileOpenMode.OpenForReadAndAllShare,false,null);using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var p=Cad.Load(db,tx);Cad.VerifyExisting(db,tx,p);if(p.Footings.Select(f=>f.Group).Distinct().Count()!=4)throw new Exception("Reopen lost component kinds");}}
+        passes.Add("PASS native independent beam/pad/stair data, four schedules, pad dimensions, hidden beam rails and unchanged scheduled length");
+        using(var db=new Database(true,true)){
+            using(var tx=db.TransactionManager.StartTransaction()){var old=new Project{Schema=3};old.Footings.Add(new Footing{A=new V(0,0),B=new V(1000,0),BeamOnly=true,Section=new Section{Width=220,Beam=220,Height=300,Edge=200,Root=200,Lean=0,Overhang=0}});Cad.Save(db,tx,old);tx.Commit();}
+            using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var migrated=Cad.Load(db,tx);var beam=migrated.Footings.Single();if(migrated.Schema!=4||beam.Section.Beam!=220||beam.Section.Height!=300||beam.Section.Lean!=100||beam.Section.Overhang!=55)throw new Exception("Schema 3 beam lean migration failed");}
+        }
+        passes.Add("PASS schema 3 migration keeps beam dimensions and adds default 55 mm lean allowances");
+    }
+}

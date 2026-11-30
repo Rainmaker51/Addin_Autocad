@@ -15,7 +15,7 @@ namespace FoundationStrip
         }
         internal static List<V[]> Union(IEnumerable<Footing> footings,string role)
         {
-            var all=footings.Where(f=>role=="beam"||!f.BeamOnly).ToList();var output=new List<V[]>();
+            var all=footings.Where(f=>role=="beam"?!f.PadOnly:role=="base"?!f.BeamOnly:f.Section.Lean>0).ToList();var output=new List<V[]>();
             foreach(var level in all.GroupBy(f=>f.Section.Level)){
                 var group=level.ToList();Geometry result=Geometry.Empty;
                 foreach(var f in group)result=Geometry.Combine(result,Polygon(JoinedOutline(f,group,role)),GeometryCombineMode.Union,null,0.01,ToleranceType.Absolute);
@@ -27,9 +27,10 @@ namespace FoundationStrip
         internal static V[] JoinedOutline(Footing f,IEnumerable<Footing> all,string role)
         {
             var polygon=f.Outline(role);
+            if(f.PadOnly)return polygon;
             foreach(bool start in new[]{true,false}){
                 var endpoint=start?f.A:f.B;var outward=f.Direction*(start?-1:1);
-                var main=all.Where(x=>x!=f&&x.Length>=1&&x.Section.Level==f.Section.Level&&Math.Abs(x.Direction.Cross(f.Direction))>0.05&&V.Distance(endpoint,x.A,x.B)<=x.Section.Beam/2+0.02).OrderBy(x=>V.Distance(endpoint,x.A,x.B)).FirstOrDefault();
+                var main=all.Where(x=>x!=f&&!x.PadOnly&&x.Length>=1&&x.Section.Level==f.Section.Level&&Math.Abs(x.Direction.Cross(f.Direction))>0.05&&V.Distance(endpoint,x.A,x.B)<=x.Section.Beam/2+0.02).OrderBy(x=>V.Distance(endpoint,x.A,x.B)).FirstOrDefault();
                 if(main==null)continue;
                 double den=outward.Dot(main.N);var boundary=main.Outline(role).Select(p=>(p-main.A).Dot(main.N)).ToArray();
                 double far=den>0?boundary.Max():boundary.Min();
@@ -46,7 +47,7 @@ namespace FoundationStrip
         internal static List<Tuple<V,V>> SlopeNetwork(IEnumerable<Footing> footings)
         {
             var output=new List<Tuple<V,V>>();
-            foreach(var group in footings.Where(f=>!f.BeamOnly).GroupBy(f=>f.Section.Level)){
+            foreach(var group in footings.Where(f=>!f.BeamOnly&&!f.PadOnly).GroupBy(f=>f.Section.Level)){
                 var all=group.ToList();if(!all.Any(f=>f.Section.Sloped))continue;
                 var outer=Union(all,"base").SelectMany(p=>p).ToList();var inner=Union(all,"beam").SelectMany(p=>p).ToList();
                 foreach(var a in outer){var nearest=inner.OrderBy(p=>(p-a).Length).FirstOrDefault();var d=nearest-a;if(d.Length<0.01)continue;
@@ -56,6 +57,24 @@ namespace FoundationStrip
                 }
             }
             return output;
+        }
+        internal static List<Tuple<V,V>> DrawingLines(IEnumerable<Footing> source,string role)
+        {
+            var all=source.ToList();var foundations=all.Where(f=>!f.BeamOnly).ToList();var result=new List<Tuple<V,V>>();
+            Action<V[]> edges=p=>{for(int i=0;i<p.Length;i++)result.Add(Tuple.Create(p[i],p[(i+1)%p.Length]));};
+            foreach(var p in Union(foundations,role))edges(p);
+            if(role=="base")return result;
+            // Keep actual member footprints; separate union rings include courtyard holes and
+            // treating each ring as filled would incorrectly hide beams in the open interior.
+            var masks=foundations.Select(f=>JoinedOutline(f,foundations,"base")).ToList();
+            foreach(var p in Union(all.Where(f=>f.BeamOnly),role))for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],masks));
+            return result;
+        }
+        // Clip original strokes only; polygon subtraction would introduce false end caps at crossings.
+        internal static IEnumerable<Tuple<V,V>> Outside(V a,V b,List<V[]> masks)
+        {
+            var d=b-a;var cuts=new List<double>{0,1};foreach(var p in masks)for(int i=0;i<p.Length;i++){var edge=p[(i+1)%p.Length]-p[i];double den=d.Cross(edge);if(Math.Abs(den)<1e-9)continue;double t=(p[i]-a).Cross(edge)/den,u=(p[i]-a).Cross(d)/den;if(t>0&&t<1&&u>=0&&u<=1)cuts.Add(t);}
+            cuts=cuts.Distinct().OrderBy(t=>t).ToList();for(int i=1;i<cuts.Count;i++){var mid=a+d*((cuts[i-1]+cuts[i])/2);if(!masks.Any(p=>Polygon(p).FillContains(new Point(mid.X,mid.Y)))&&(d*(cuts[i]-cuts[i-1])).Length>0.01)yield return Tuple.Create(a+d*cuts[i-1],a+d*cuts[i]);}
         }
         static V[] Points(PathFigure f)
         {

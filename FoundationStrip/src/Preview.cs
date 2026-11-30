@@ -15,6 +15,7 @@ namespace FoundationStrip
         internal Action SelectionChanged=()=>{};
         internal Action<Action> Edit;
         internal Action<V,V> Draw;
+        internal Action<V> Place;
         internal Action<string> Message=delegate{};
         internal string Mode="select";
         internal bool Snap=true,Ortho=true,ShowBackground=true;
@@ -24,15 +25,19 @@ namespace FoundationStrip
         Dictionary<string,List<V[]>> outlines=new Dictionary<string,List<V[]>>();
         List<Tuple<V,V>> slopes=new List<Tuple<V,V>>();
         List<V> snaps=new List<V>();
+        readonly Dictionary<string,List<Tuple<V,V>>> drawingLines=new Dictionary<string,List<Tuple<V,V>>>();
+        List<Tuple<V,V>> snapLines=new List<Tuple<V,V>>();
         internal Preview(){Focusable=true;ClipToBounds=true;MinHeight=100;SizeChanged+=(s,e)=>InvalidateVisual();}
         internal void Refresh(Project model)
         {
             Model=model;Selected.RemoveWhere(id=>!model.Footings.Any(f=>f.Id==id));
             outlines.Clear();if(model.Footings.All(f=>f.Length>=1))foreach(var role in new[]{"lean","base","beam"})outlines[role]=Shapes.Union(model.Footings,role);
             slopes=Shapes.SlopeNetwork(model.Footings);
+            drawingLines.Clear();foreach(var role in new[]{"lean","base","beam"})drawingLines[role]=Shapes.DrawingLines(model.Footings,role);
             snaps=model.Footings.SelectMany(f=>new[]{f.A,f.B}.Concat(f.Outline("beam")).Concat(f.Outline("base"))).Concat(model.Background.SelectMany(b=>new[]{b.A,b.B})).ToList();
             var lines=model.Background.Select(b=>Tuple.Create(b.A,b.B)).Concat(model.Footings.Select(f=>Tuple.Create(f.A,f.B))).ToList();
             if(model.Grid!=null){lines.AddRange(model.Grid.Axes.Select(a=>Tuple.Create(a.A,a.B)));snaps.AddRange(model.Grid.Axes.SelectMany(a=>new[]{a.A,a.B}));}
+            snapLines=lines;
             // Cache intersections once per draft change, not in mouse-move handlers.
             if(lines.Count<=500)for(int i=0;i<lines.Count;i++)for(int j=i+1;j<lines.Count;j++){
                 var a=lines[i];var b=lines[j];var u=a.Item2-a.Item1;var v=b.Item2-b.Item1;double den=u.Cross(v);if(Math.Abs(den)<1e-9)continue;double t=(b.Item1-a.Item1).Cross(v)/den,s=(b.Item1-a.Item1).Cross(u)/den;if(t>=0&&t<=1&&s>=0&&s<=1)snaps.Add(a.Item1+u*t);
@@ -50,8 +55,16 @@ namespace FoundationStrip
         V World(Point p)=>new V((p.X-ActualWidth/2)/zoom+centre.X,(ActualHeight/2-p.Y)/zoom+centre.Y);
         V Snapped(Point p,bool constrain)
         {
-            var v=World(p);if(Snap&&snaps.Count>0){var near=snaps.OrderBy(a=>(a-v).Length).First();if((near-v).Length*zoom<10)v=near;}
-            if(constrain&&Ortho&&first.HasValue){var d=v-first.Value;if(Math.Abs(d.X)>Math.Abs(d.Y))v.Y=first.Value.Y;else v.X=first.Value.X;}return v;
+            V? anchor=first;var f=Model.Footings.FirstOrDefault(x=>x.Id==dragId);if(f!=null&&dragKind=="a")anchor=f.B;if(f!=null&&dragKind=="b")anchor=f.A;return SnapWorld(World(p),constrain&&Ortho?anchor:null,10/zoom);
+        }
+        internal static V ProjectToSegment(V point,V a,V b){var d=b-a;double t=d.Dot(d)<1e-9?0:Math.Max(0,Math.Min(1,(point-a).Dot(d)/d.Dot(d)));return a+d*t;}
+        internal static V Orthogonal(V point,V anchor){var d=point-anchor;return Math.Abs(d.X)>Math.Abs(d.Y)?new V(point.X,anchor.Y):new V(anchor.X,point.Y);}
+        internal V SnapWorld(V point,V? anchor,double threshold)
+        {
+            var p=anchor.HasValue?Orthogonal(point,anchor.Value):point;if(!Snap)return p;
+            Func<V,bool> allowed=v=>{if(!anchor.HasValue)return true;return Math.Abs(p.X-anchor.Value.X)<0.001?Math.Abs(v.X-p.X)<0.01:Math.Abs(v.Y-p.Y)<0.01;};
+            var candidates=snaps.Where(allowed).OrderBy(v=>(v-p).Length).ToList();if(candidates.Count>0&&(candidates[0]-p).Length<threshold)return candidates[0];
+            var projected=snapLines.Select(l=>ProjectToSegment(p,l.Item1,l.Item2)).Where(allowed).OrderBy(v=>(v-p).Length).ToList();return projected.Count>0&&(projected[0]-p).Length<threshold?projected[0]:p;
         }
         Pen Pen(string name,double thickness=1)=>new Pen((Brush)TryFindResource(name)??Brushes.LightSteelBlue,thickness);
         void Line(DrawingContext dc,V a,V b,Pen pen)=>dc.DrawLine(pen,Screen(a),Screen(b));
@@ -65,19 +78,20 @@ namespace FoundationStrip
             DrawAxes(dc);
             foreach(var role in new[]{"lean","base","beam"}){
                 if(role=="lean"&&!ShowLean||role=="base"&&!ShowBase||role=="beam"&&!ShowBeam)continue;
-                List<V[]> polys;if(outlines.TryGetValue(role,out polys))foreach(var p in polys)Poly(dc,p,role=="beam"?accent:muted);
+                List<Tuple<V,V>> strokes;if(drawingLines.TryGetValue(role,out strokes))foreach(var line in strokes)Line(dc,line.Item1,line.Item2,role=="beam"?accent:muted);
             }
             if(Model.ShowSlope)foreach(var l in slopes)Line(dc,l.Item1,l.Item2,new Pen((Brush)TryFindResource("ToolBorder")??Brushes.Gray,0.7));
             foreach(var f in Model.Footings){
                 var middle=(f.A+f.B)*0.5;
-                if(Selected.Contains(f.Id)){Poly(dc,f.Outline("beam"),chosen,new SolidColorBrush(Color.FromArgb(40,148,185,255)));foreach(var end in new[]{f.A,f.B})dc.DrawRectangle(Brushes.Gold,null,new Rect(Screen(end)-new Vector(4,4),new Size(8,8)));}
+                if(Selected.Contains(f.Id)){Poly(dc,f.Outline(f.PadOnly?"base":"beam"),chosen,new SolidColorBrush(Color.FromArgb(40,148,185,255)));foreach(var end in new[]{f.A,f.B})dc.DrawRectangle(Brushes.Gold,null,new Rect(Screen(end)-new Vector(4,4),new Size(8,8)));}
                 if(Model.ShowLabel){var p=Screen(middle+f.Offset(f.LabelOffset));Text(dc,f.Code+" · "+f.Type,p,Selected.Contains(f.Id)?Brushes.Gold:accent.Brush);}
                 if(Model.ShowDim){var offset=f.Offset(f.DimOffset);Line(dc,f.A+offset,f.B+offset,muted);Line(dc,f.A,f.A+offset,muted);Line(dc,f.B,f.B+offset,muted);Text(dc,f.Length.ToString("0.##")+" mm",Screen(middle+offset),muted.Brush,11);}
+                if(Model.ShowDim&&f.PadOnly){var shift=f.Direction*(f.Length/2+400);Line(dc,middle-f.N*f.Width/2+shift,middle+f.N*f.Width/2+shift,muted);Text(dc,f.Width.ToString("0.##")+" mm",Screen(middle+shift),muted.Brush,11);}
             }
             if(first.HasValue&&cursor.HasValue){Line(dc,first.Value,cursor.Value,chosen);Text(dc,(cursor.Value-first.Value).Length.ToString("0.##")+" mm",Screen(cursor.Value)+new Vector(12,12),Brushes.Gold);}
             if(cursor.HasValue&&Snap){var p=Screen(cursor.Value);dc.DrawRectangle(null,accent,new Rect(p-new Vector(4,4),new Size(8,8)));}
             if(box){var r=new Rect(down,last);var pen=new Pen(last.X<down.X?Brushes.LimeGreen:Brushes.DodgerBlue,1){DashStyle=last.X<down.X?DashStyles.Dash:DashStyles.Solid};dc.DrawRectangle(null,pen,r);}
-            Text(dc,Mode.StartsWith("draw")?(Mode=="draw-beam"?"Dầm riêng: chọn 2 điểm · Esc hủy":"Vẽ tuyến: chọn 2 điểm · Esc hủy"):"Chọn / Ctrl chọn nhiều · Kéo nút đầu cuối · Chuột giữa pan · Lăn chuột zoom",new Point(12,12),muted.Brush,11);
+            Text(dc,Mode=="place-pad"?"Móng đơn: chọn tâm · Esc thoát":Mode.StartsWith("draw")?(Mode=="draw-beam"?"Dầm riêng: chọn 2 điểm · Esc hủy":Mode=="draw-stair"?"Dầm chân thang: chọn 2 điểm · Esc hủy":"Vẽ tuyến: chọn 2 điểm · Esc hủy"):"Chọn / Ctrl chọn nhiều · Kéo nút đầu cuối · Chuột giữa pan · Lăn chuột zoom",new Point(12,12),muted.Brush,11);
             if(Model.Footings.Count==0)Text(dc,"Chọn nền từ CAD hoặc Vẽ tuyến để bắt đầu",new Point(20,55),accent.Brush,16);
             if(drag&&cursor.HasValue)Text(dc,"Điểm: "+cursor.Value.X.ToString("0.##")+", "+cursor.Value.Y.ToString("0.##"),new Point(12,ActualHeight-28),Brushes.Gold);
         }
@@ -87,6 +101,7 @@ namespace FoundationStrip
             Focus();down=last=e.GetPosition(this);if(e.ChangedButton==MouseButton.Middle){pan=true;CaptureMouse();return;}
             if(e.ChangedButton!=MouseButton.Left)return;
             var p=Snapped(down,Mode.StartsWith("draw"));
+            if(Mode=="place-pad"){Place?.Invoke(p);InvalidateVisual();return;}
             if(Mode.StartsWith("draw")){if(!first.HasValue)first=p;else if((p-first.Value).Length>=1){var start=first.Value;first=null;Draw?.Invoke(start,p);}InvalidateVisual();return;}
             var selected=Model.Footings.Where(f=>Selected.Contains(f.Id)).ToList();
             if(Mode=="select")foreach(var f in selected){if((Screen(f.A)-down).Length<9){dragId=f.Id;dragKind="a";break;}if((Screen(f.B)-down).Length<9){dragId=f.Id;dragKind="b";break;}}
@@ -96,10 +111,10 @@ namespace FoundationStrip
             else{if((Keyboard.Modifiers&ModifierKeys.Control)==0)Selected.Clear();box=true;CaptureMouse();SelectionChanged();}InvalidateVisual();
         }
         Footing Hit(V p)=>Model.Footings.OrderBy(f=>V.Distance(p,f.A,f.B)).FirstOrDefault(f=>Shapes.Polygon(f.Outline("base")).FillContains(new Point(p.X,p.Y))||V.Distance(p,f.A,f.B)*zoom<8);
-        protected override void OnMouseMove(MouseEventArgs e){var p=e.GetPosition(this);if(pan){var a=World(last);var b=World(p);centre+=a-b;}last=p;cursor=Snapped(p,Mode.StartsWith("draw"));InvalidateVisual();}
+        protected override void OnMouseMove(MouseEventArgs e){var p=e.GetPosition(this);if(pan){var a=World(last);var b=World(p);centre+=a-b;}last=p;cursor=Snapped(p,Mode.StartsWith("draw")||dragKind=="a"||dragKind=="b");InvalidateVisual();}
         protected override void OnMouseUp(MouseButtonEventArgs e)
         {
-            var end=Snapped(e.GetPosition(this),false);
+            var end=Snapped(e.GetPosition(this),dragKind=="a"||dragKind=="b");
             if(drag&&dragId!=null){var id=dragId;var kind=dragKind;var delta=end-World(down);Edit?.Invoke(()=>{foreach(var f in Model.Footings.Where(f=>kind=="move"?Selected.Contains(f.Id):f.Id==id)){
                 if(kind=="a")f.A=end;else if(kind=="b")f.B=end;else if(kind=="move"){f.A+=delta;f.B+=delta;}else if(kind=="label")f.LabelOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));else if(kind=="dim")f.DimOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));
             }});}
@@ -139,11 +154,12 @@ namespace FoundationStrip
     {
         internal Section Section=new Section();
         internal bool BeamOnly;
+        internal bool PadOnly;
         internal SectionPreview(){Width=200;Height=140;ClipToBounds=true;}
         protected override void OnRender(DrawingContext dc)
         {
             var s=Section;if(s.Validate()!=null)return;
-            if(BeamOnly){var brushBeam=(Brush)TryFindResource("ToolAccent")??Brushes.LightBlue;double k=Math.Min(140.0/s.Beam,100.0/s.Height);dc.DrawRectangle(null,new Pen(brushBeam,1.5),new Rect(25,125-s.Height*k,s.Beam*k,s.Height*k));dc.DrawText(new FormattedText("Dầm "+s.Beam+" × "+s.Height,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),11,brushBeam,VisualTreeHelper.GetDpi(this).PixelsPerDip),new Point(8,5));return;}
+            if(BeamOnly||PadOnly){var brushBeam=(Brush)TryFindResource("ToolAccent")??Brushes.LightBlue;double left=s.Side==-1?0:s.Overhang,right=s.Side==1?0:s.Overhang;double k=Math.Min(160.0/(s.Beam+left+right),95.0/(s.Height+s.Lean));double x=20+left*k,y=125-s.Lean*k;dc.DrawRectangle(null,new Pen(brushBeam,1.5),new Rect(x,y-s.Height*k,s.Beam*k,s.Height*k));if(s.Lean>0)dc.DrawRectangle(null,new Pen((Brush)TryFindResource("ToolMuted"),1),new Rect(20,y,(s.Beam+left+right)*k,s.Lean*k));dc.DrawText(new FormattedText((PadOnly?"Móng B ":"Dầm ")+s.Beam+" × "+s.Height+" · lót "+s.Lean,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),11,brushBeam,VisualTreeHelper.GetDpi(this).PixelsPerDip),new Point(8,5));return;}
             double scale=Math.Min(Math.Max(50,ActualWidth-45)/(s.Width+2*s.Overhang),100.0/(s.Height+s.Lean));
             double bx=25+(s.Side==-1?0:s.Side==1?s.Width-s.Beam:(s.Width-s.Beam)/2)*scale;
             Func<double,double,Point> p=(x,y)=>new Point(25+x*scale,125-y*scale);

@@ -52,3 +52,7 @@ Bảng cho sửa từng cấu kiện, kiểm tra trước khi cập nhật và h
 ## Điều chỉnh 0.3.1
 
 Nhận Arc/Polyline có cung làm nền tham chiếu và báo đối tượng bị bỏ qua. Trục cục bộ giữ phạm vi thực, cần ít nhất hai giao điểm thực; không kéo dài qua khoảng hở. Móng tự động chỉ chạy giữa các giao thực trong phạm vi đó, phân loại biên/giữa theo đường bao. Giữ sơ đồ mã, chiều dài theo mép dầm giao, bản nháp và schema 3. Kiểm thử bổ sung trục B′ chỉ qua 3–4 và trục xiên tương ứng.
+
+## Điều chỉnh 0.4.0
+
+Tách thông số dầm khỏi móng băng. Dầm riêng và dầm chân thang có lót, nhô mặc định 55 mm, hai bên nếu ở giữa và một bên nếu ở biên theo hướng tuyến. Móng đơn bản chữ nhật nhập B/L/dày/lót/cao độ, đặt theo tâm, mặc định 1000×1000; mã MD, dầm chân thang DT. Bắt chiếu lên tim trục/nét nền, kéo đầu cuối khóa X/Y và nhập thêm/bớt hoặc tổng chiều dài. Cắt nét dầm/lót bên dưới phạm vi đế móng khi thể hiện, giữ nguyên mã và chiều dài. Bốn bảng thống kê riêng; schema 4 đọc 1–3.
