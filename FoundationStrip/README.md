@@ -1,12 +1,20 @@
-﻿# FoundationStrip 0.10.0 — Móng băng
+﻿# FoundationStrip 0.11.0 — Móng băng
 
 Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài.
 
-0.10.0 đọc **kho chi tiết kết cấu riêng**, tách khỏi QA: trong **Xuất chi tiết**, tích **Dùng kho chi tiết kết cấu riêng (khác QA)**, chọn thư mục kho, kiểm tra trạng thái mẫu và **Chọn mẫu cho dòng** nếu cần. Mẫu đúng kích thước được ưu tiên; nếu thiếu, dùng mẫu gốc tương thích và báo rõ tự điều chỉnh. Giữ ID kho/mẫu/revision, kiểm tra hash, chặn mẫu ngừng dùng và các tuyến cùng mã chọn khác mẫu. Không cần mở addin quản lý mẫu khi xuất. Bỏ tích để dùng file DWG hiệu chuẩn cũ.
+0.11.0: bảng xuất gộp một dòng mỗi mã, thêm SL; chọn một mã sẽ xuất đủ số tuyến trong nhóm. **Chọn tất cả hợp lệ** kiểm tra trạng thái dữ liệu, không so chuỗi thông báo. DK tự hiển thị theo mẫu; nhập số để chỉnh riêng, xóa ô để trở lại tự động. Ưu tiên DK nhập riêng → bộ thép chọn riêng → DK mẫu. Không có nút bật DK tự động. **Thông số riêng** mở hộp chỉnh cao độ/bước theo mã; bảng chỉ giữ cột Theo chung/Đã chỉnh.
+
+**Thiết lập nguồn mẫu** thu gọn kho riêng và DWG dự phòng đã hiệu chuẩn. Một lần xuất có thể dùng mẫu sẵn → kéo mẫu gốc cùng cấu tạo → DWG dự phòng cho dầm chân thang/móng gạch. Bật ưu tiên kho, bật dự phòng và chọn file một lần. Không dự phòng khi hash sai, kho khác ID, mẫu ngừng dùng hoặc bạn đã chỉ định mẫu riêng không phù hợp. Những trường hợp đó phải sửa liên kết trước.
+
+Sửa hatch bằng chụp biên trước khi kéo và dựng lại ANSI31 trên đường bao thật, giữ pitch/góc/pattern và handle; giữ lớp bảo vệ chấm thép, tách thép giằng khỏi thép chủ, chặn vai trò trộn nhiều cao độ. Bộ mẫu khởi tạo được tái tạo từ DWG gốc và cập nhật revision mới, giữ ID/lịch sử. Mẫu móng cũ trước bản sửa bị chặn; chọn lại mẫu mới nếu mặt bằng đã pin revision cũ.
+
+Giữ nguyên tên layer, block định nghĩa, kiểu chữ, kiểu nét và dim theo mẫu. Bản chụp mới không thêm tiền tố `$0$…`; khi chèn, tái sử dụng định nghĩa cùng tên tương thích, chặn xung đột khác cấu tạo trước khi ghi. Không ghi đè/đổi tên tài nguyên đã có trong công trình. Block bao ngoài mỗi chi tiết do addin tạo có tên riêng; định nghĩa/tag bên trong giữ tên mẫu. Các tên *U/*D là trạng thái block động/dim nội bộ do AutoCAD quản lý.
+
+Không tự sửa các chi tiết đã xuất từ bản cũ. Bỏ đợt xuất lỗi bằng Undo hoặc xóa đúng block chi tiết, rồi xuất lại bằng bản mới; không xóa/đổi tên hàng loạt tài nguyên công trình để xử lý lỗi.
 
 Kho đã duyệt: `G:\Thelighthome\2.Lighthome\0.Rainmaker_Dev\KHO-CHI-TIET-KET-CAU`. Hướng dẫn thêm/cập nhật mẫu không sửa code: [StructuralDetails](../StructuralDetails/README.md). Giao thức được liên kết nguồn vào DLL/worker, không cần kèm DLL giao diện StructuralDetails trong gói FoundationStrip. Source nghiệp vụ nằm trong FoundationStrip; phần giao thức và CAD engine dùng chung nằm trong StructuralDetails.
 
-Đã kiểm tra 128 điều kiện dữ liệu, 26 luồng native (gồm 5 chi tiết từ kho riêng chèn/lưu/mở lại), 12 chi tiết DWG cũ và WPF ở hai kích thước. Giữ nguyên ghi chú cọc tre và FIELD DK, không mirror mẫu lệch. Chữ FIELD hiển thị đúng ngay sau xuất/chèn và vẫn liên kết khi đổi DK tiếp; vị trí ATT không bị dịch hai lần khi kéo block tag. Chưa nghiệm thu chuột toàn luồng Manager/Ribbon, dock/DPI hoặc máy thứ hai. Bản candidate chưa tự kích hoạt trong Manager.
+Đã kiểm tra 128 điều kiện dữ liệu, 27 luồng native, 12 chi tiết DWG cũ và 7 chi tiết xuất chung từ kho/DWG dự phòng cho 8 tuyến; WPF ở hai kích thước, bấm nút chọn tất cả thực tế, gộp SL và DK tự động/chỉnh riêng/xóa trở về tự động. Kiểm tra hatch theo từng đỉnh, diện tích, pitch và ảnh CAD; kiểm tra các lớp thép chủ nằm trong dầm, không lẫn giằng. Giữ tên tài nguyên gốc và tên/thuộc tính layer công trình; xung đột block khác định nghĩa bị chặn. Giữ nguyên ghi chú cọc tre và FIELD DK, không mirror mẫu lệch. Chữ FIELD vẫn liên kết khi đổi DK tiếp. Chưa nghiệm thu chuột toàn luồng Manager/Ribbon, dock/DPI hoặc máy thứ hai. Bản candidate chưa tự kích hoạt trong Manager.
 
 Đặc tả đã duyệt: [docs/SPEC.md](docs/SPEC.md).
 

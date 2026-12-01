@@ -1,19 +1,21 @@
-# Thư viện chi tiết kết cấu — StructuralDetails 0.1.0
+﻿# Thư viện chi tiết kết cấu — StructuralDetails 0.1.1
 
-Addin riêng, dữ liệu riêng, không dùng danh mục hay thư mục tài nguyên QA. Nút mở bảng do Manager quản lý, lệnh `SDKOPEN`; thao tác CAD qua `SDKACTION`. FoundationStrip 0.10.0 đọc kho này mà không cần mở bảng quản lý mẫu.
+0.1.1 sửa hatch và chấm thép: chụp biên trước khi kéo, dựng lại ANSI31 trên polyline đường bao, giữ pattern/góc/pitch và handle. Vai trò chấm thép chủ không lấy lẫn chấm giằng phía trên; lớp thép giữ khoảng bảo vệ theo mép dầm. Giữ nguyên tên layer/block/style/dim/linetype khi đăng ký; không thêm tiền tố clone. Khi FoundationStrip 0.11.0 chèn, tài nguyên trùng tên khác định nghĩa được báo để xử lý, không ghi đè hoặc đổi tên công trình. Những mẫu khởi tạo cũ được thay bằng revision mới, không ghi đè lịch sử. Mặt bằng pin revision cũ cần chọn lại mẫu mới.
+
+Addin riêng, dữ liệu riêng, không dùng danh mục hay thư mục tài nguyên QA. Nút mở bảng do Manager quản lý, lệnh `SDKOPEN`; thao tác CAD qua `SDKACTION`. FoundationStrip đọc kho này mà không cần mở bảng quản lý mẫu.
 
 Kho đã thống nhất: `G:\Thelighthome\2.Lighthome\0.Rainmaker_Dev\KHO-CHI-TIET-KET-CAU`. Đường dẫn được chọn trong giao diện, lưu theo máy; không đóng cứng trong DLL. Hai máy chọn thư mục đồng bộ tương ứng. Gói DLL của addin vẫn được bàn giao qua khu `_Development` của Manager; đó là nơi lưu chương trình, khác kho dữ liệu mẫu này.
 
 ## Dùng trong addin móng
 
-1. Trong **Xuất chi tiết**, tích **Dùng kho chi tiết kết cấu riêng (khác QA)**.
+1. Trong **Xuất chi tiết**, mở **Thiết lập nguồn mẫu**, bật **Ưu tiên kho chi tiết kết cấu riêng**.
 2. Chọn thư mục kho. Bảng báo mã/phiên bản mẫu, **Có mẫu sẵn** hoặc **Chưa có mẫu sẵn — tự điều chỉnh**.
-3. Muốn chỉ định mẫu: chọn dòng rồi **Chọn mẫu cho dòng**. Danh sách chỉ có mẫu phù hợp nhóm, dạng, B dầm và phạm vi B/H.
+3. Muốn chỉ định mẫu: chọn dòng rồi **Chọn mẫu**. Danh sách chỉ có mẫu phù hợp nhóm, dạng, B dầm và phạm vi B/H.
 4. Điền thép/DK/bước/cao độ như trước, tích các dòng cần xuất, bấm **Xuất chi tiết móng**, chọn vị trí đặt trong Model.
 
 Mẫu cân/lệch và hai khoảng H dưới 700 / từ 700 được tách khi chọn. Móng lệch trái/phải cùng dùng hướng mẫu gốc; không mirror. Sau xuất, thiết lập giữ ID kho, ID mẫu và phiên bản. Chọn lại mẫu để chuyển sang phiên bản mới; không âm thầm đổi chi tiết đã xuất. Các tuyến cùng mã phải dùng cùng mẫu/phiên bản.
 
-Bỏ tích kho riêng để dùng file DWG hiệu chuẩn cũ. Mặt bằng vẫn dùng tài nguyên layer/dim QA hiện có, theo cấu hình trước đây.
+Bật DWG dự phòng và chọn file đã hiệu chuẩn để xuất chung chân thang/móng gạch trong một đợt. Có thể bỏ ưu tiên kho để chỉ dùng DWG. Mặt bằng vẫn dùng tài nguyên layer/dim QA hiện có, theo cấu hình trước đây.
 
 ## Thêm mẫu mà không sửa code
 

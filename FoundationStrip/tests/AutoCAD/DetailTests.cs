@@ -21,6 +21,9 @@ internal static class DetailTests
                 var blocks=(BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForWrite);var conflict=new BlockTableRecord{Name="DH_TAGTHEP"};blocks.Add(conflict);tx.AddNewlyCreatedDBObject(conflict,true);tx.Commit();
             }
             int blocksBefore;using(var tx=db.TransactionManager.StartOpenCloseTransaction())blocksBefore=((BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForRead)).Cast<ObjectId>().Count();
+            bool conflictBlocked=false;try{using(var ignored=DetailCad.Prepare(db,directory,jobs)){} }catch(InvalidOperationException ex){conflictBlocked=ex.Message.Contains("DH_TAGTHEP");}if(!conflictBlocked)throw new InvalidOperationException("Different block definition must be rejected without renaming or overwriting");
+            using(var tx=db.TransactionManager.StartTransaction()){var blocks=(BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForRead);var original=(BlockTableRecord)tx.GetObject(blocks["DH_TAGTHEP"],OpenMode.ForWrite);if(original.Cast<ObjectId>().Any())throw new InvalidOperationException("Pre-existing conflicting block overwritten");original.Erase();tx.Commit();}
+            passes.Add("PASS original resource names: conflicting block rejected; existing definition and drawing unchanged");
             using(var batch=DetailCad.Prepare(db,directory,jobs))using(var tx=db.TransactionManager.StartTransaction())batch.Place(tx,new Point3d(10000,20000,0),2,500);
             using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
                 var names=((BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForRead)).Cast<ObjectId>().Where(id=>!id.IsErased).Select(id=>((BlockTableRecord)tx.GetObject(id,OpenMode.ForRead)).Name).ToList();var count=((BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead)).Cast<ObjectId>().Count(id=>!id.IsErased);

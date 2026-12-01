@@ -44,7 +44,7 @@ namespace FoundationStrip
             FontFamily=new System.Windows.Media.FontFamily("Segoe UI");FontSize=13;SetResourceReference(BackgroundProperty,"ToolBackground");SetResourceReference(ForegroundProperty,"ToolText");
             localFile=Path.Combine(settingsRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FoundationStrip"),"layout.json");
             root=new Grid();root.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            var heading=new StackPanel();heading.Children.Add(new TextBlock{Text="Móng băng",FontSize=22,Margin=new Thickness(6,2,0,0)});heading.Children.Add(new TextBlock{Text="FoundationStrip 0.10.0 · Bản nháp → Áp dụng vào CAD",Margin=new Thickness(6,3,0,6)});
+            var heading=new StackPanel();heading.Children.Add(new TextBlock{Text="Móng băng",FontSize=22,Margin=new Thickness(6,2,0,0)});heading.Children.Add(new TextBlock{Text="FoundationStrip 0.11.0 · Bản nháp → Áp dụng vào CAD",Margin=new Thickness(6,3,0,6)});
             var toolbar=new WrapPanel();heading.Children.Add(toolbar);
             Button(toolbar,"Chọn lưới trục",()=>Request("grid-select"));Button(toolbar,"Quét nhận trục",()=>Request("grid-scan"));Button(toolbar,"Cập nhật trục",()=>Request("grid-refresh"));Button(toolbar,"Nền CAD",()=>Request("background"));Button(toolbar,"Lấy tuyến CAD",()=>Request("import"));Button(toolbar,"Chỉ tuyến CAD",()=>Request("points"));Button(toolbar,"Chọn móng CAD",()=>Request("pick"));Button(toolbar,"Đọc lại DWG",()=>Request("reload"));
             root.Children.Add(heading);

@@ -77,6 +77,7 @@ namespace FoundationStrip
                         using(var read=source.TransactionManager.StartOpenCloseTransaction()){
                             var model=(BlockTableRecord)read.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForRead);
                             var ids=model.Cast<ObjectId>().ToArray();if(ids.Length==0)throw new InvalidOperationException(job.Code+": chi tiết trống.");
+                            StructuralDetails.Native.ResourceNames.Verify(source,read,target);
                             var bounds=new Extents3d();bool hasBounds=false;
                             foreach(var id in ids){var entity=(Entity)read.GetObject(id,OpenMode.ForRead);try{bounds.AddExtents(entity.GeometricExtents);hasBounds=true;}catch(Autodesk.AutoCAD.Runtime.Exception){}}
                             if(!hasBounds)throw new InvalidOperationException(job.Code+": không xác định được khung chi tiết.");
@@ -89,9 +90,9 @@ namespace FoundationStrip
                             batch.Items.Add(new Prepared{Definition=definitionId,Bounds=bounds,Job=job});
                             using(var mapping=new IdMapping()){
                                 // Clone the whole graph together. AutoCAD remaps the FIELD object references;
-                                // mangling colliding symbol names preserves the source styles and dynamic blocks.
+                                // Keep original names. Conflicting definitions are rejected before cloning.
                                 // Prepare definitions before the transaction that places all references.
-                                try{source.WblockCloneObjects(new ObjectIdCollection(ids),definitionId,mapping,DuplicateRecordCloning.MangleName,false);}
+                                try{source.WblockCloneObjects(new ObjectIdCollection(ids),definitionId,mapping,DuplicateRecordCloning.Ignore,false);}
                                 finally{foreach(IdPair pair in mapping)if(pair.IsCloned)batch.Cloned.Add(pair.Value);}
                                 var mapped=ids.Select(id=>mapping[id].Value).ToList();
                                 using(var tx=target.TransactionManager.StartTransaction()){

@@ -21,6 +21,20 @@ namespace FoundationStrip
         }
         internal static async Task<string> Run(DetailSettings settings,List<DetailJob> jobs,string run,Action<string> progress)
         {
+            if(!settings.UseDetailLibrary||jobs.All(j=>!string.IsNullOrEmpty(j.LibraryJobJson)))return await RunSingle(settings,jobs,run,progress,run);
+            Directory.CreateDirectory(run);File.WriteAllText(Path.Combine(run,"owner.json"),Codec.Write(new{component="FoundationStrip",purpose="combined warehouse and DWG batch"}));
+            string staging=Path.Combine(run,"combined.incomplete"),final=Path.Combine(run,"combined");Directory.CreateDirectory(staging);
+            foreach(bool library in new[]{true,false}){
+                var subset=jobs.Where(j=>!string.IsNullOrEmpty(j.LibraryJobJson)==library).ToList();if(subset.Count==0)continue;
+                if(File.Exists(Path.Combine(run,"cancel.flag")))throw new OperationCanceledException("Đã dừng xuất.");
+                var config=Codec.Clone(settings);config.UseDetailLibrary=library;
+                string directory=await RunSingle(config,subset,Path.Combine(run,library?"library":"dwg"),progress,run);
+                foreach(var job in subset)File.Copy(Path.Combine(directory,job.Name+".dwg"),Path.Combine(staging,job.Name+".dwg"));
+            }
+            File.WriteAllText(Path.Combine(staging,"complete.txt"),"PASS combined "+jobs.Count+" details");Directory.Move(staging,final);return final;
+        }
+        static async Task<string> RunSingle(DetailSettings settings,List<DetailJob> jobs,string run,Action<string> progress,string cancelRoot)
+        {
             Directory.CreateDirectory(run);
             File.WriteAllText(Path.Combine(run,"owner.json"),Codec.Write(new{component="FoundationStrip",createdUtc=DateTime.UtcNow.ToString("o")}));
             foreach(var pair in new[]{new[]{"FoundationStrip.DetailWorker.dll","FoundationStrip.DetailWorker.dll"},new[]{settings.UseDetailLibrary?"FoundationStrip.LibraryRun.ps1":"FoundationStrip.DetailRun.ps1","Run.ps1"}})
@@ -36,7 +50,9 @@ namespace FoundationStrip
                 process.OutputDataReceived+=(s,e)=>{if(e.Data==null)return;lock(log)log.AppendLine(e.Data);if(e.Data.StartsWith("DRAWING "))progress(e.Data);};
                 process.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)lock(log)log.AppendLine(e.Data);};
                 process.Start();process.BeginOutputReadLine();process.BeginErrorReadLine();
-                await Task.Run(()=>process.WaitForExit());
+                var completed=Task.Run(()=>process.WaitForExit());
+                while(!completed.IsCompleted){if(cancelRoot!=run&&File.Exists(Path.Combine(cancelRoot,"cancel.flag")))File.WriteAllText(Path.Combine(run,"cancel.flag"),"cancel");await Task.WhenAny(completed,Task.Delay(250));}
+                await completed;
                 File.WriteAllText(Path.Combine(run,"export.log"),log.ToString(),Encoding.UTF8);
                 if(process.ExitCode!=0||!File.Exists(Path.Combine(stage,"complete.txt"))){
                     if(File.Exists(Path.Combine(run,"cancel.flag")))throw new OperationCanceledException("Đã dừng tạo chi tiết. DWG đang mở chưa được chèn thêm hình.");

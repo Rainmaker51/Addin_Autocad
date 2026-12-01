@@ -19,6 +19,7 @@ namespace FoundationStrip
     {
         public string TemplateFile {get;set;}="";
         public bool UseDetailLibrary {get;set;} public string DetailLibraryRoot {get;set;}=""; public string DetailLibraryId {get;set;}
+        public bool AllowDwgFallback {get;set;}=true;
         public int Columns {get;set;}=3;
         public double Gap {get;set;}=1000;
         public double YardToZero {get;set;}=450;

@@ -2,7 +2,11 @@
 
 Trong bảng Móng băng, chọn **Xuất chi tiết**. Nguồn là bảng hiện tại sau khi kết thúc ô đang sửa, kể cả bản nháp chưa áp dụng. Chọn các cấu kiện cần xuất, nhập cao độ chung/riêng, số chi tiết mỗi hàng và khoảng trống giữa các chi tiết. Addin tạo và kiểm tra các chi tiết, sau đó yêu cầu chọn **góc trên bên trái trong Model của DWG đang mở**. Các chi tiết xếp sang phải rồi xuống hàng, có khoảng trống theo khung lớn nhất để không chồng nhau.
 
-**0.10.0 — Nguồn mới:** tích **Dùng kho chi tiết kết cấu riêng (khác QA)** và chọn thư mục kho StructuralDetails. Dòng **Kiểm tra mẫu** báo mẫu sẵn hoặc tự điều chỉnh, mã và phiên bản. **Chọn mẫu cho dòng** chỉ liệt kê lựa chọn tương thích. Giữ ID kho/mẫu/revision, kiểm tra SHA-256, chặn mẫu ngừng dùng. Chọn lại mẫu để chuyển revision, không tự đổi revision đã lưu.
+**0.11.0 — Nguồn thống nhất:** mở **Thiết lập nguồn mẫu**, bật ưu tiên kho và DWG dự phòng, chọn thư mục/file một lần. Dòng **Nguồn mẫu / kiểm tra** báo mẫu sẵn, mẫu gốc tự điều chỉnh hoặc DWG dự phòng. **Chọn mẫu** chỉ liệt kê lựa chọn tương thích. Giữ ID kho/mẫu/revision, kiểm tra SHA-256, chặn mẫu ngừng dùng. Chọn lại mẫu để chuyển revision, không âm thầm đổi revision đã lưu. Không dùng dự phòng để bỏ qua hash lỗi, kho khác ID hoặc mẫu chỉ định không hợp lệ.
+
+Bảng gộp theo mã, SL là số tuyến thành viên; thông số riêng áp dụng cho cả nhóm. DK tự điền từ mẫu, có thể nhập riêng; xóa ô để tự động lại. Cột SL chỉ đọc. Nút Chọn tất cả hợp lệ chọn theo trạng thái hợp lệ thực tế. Bốn thông số riêng được chuyển vào hộp **Thông số riêng**, để trống dùng giá trị chung.
+
+Tài nguyên mẫu giữ nguyên tên gốc trong bản chụp và khi chèn. Xung đột định nghĩa cùng tên bị chặn, không tự đổi tên hoặc ghi đè công trình. Hộp báo rõ tên tài nguyên cần đồng nhất. Các đợt xuất cũ giữ nguyên cho tới khi người dùng chủ động xóa/xuất lại.
 
 Mỗi batch chụp riêng các DWG mẫu và kiểm tra hash của bytes thực dùng; Core không mở/sửa gói mẫu đã xuất làm bản vẽ làm việc. Worker dùng recipe/knot của mẫu; dải H cao/thấp không lấy lẫn nhau. B/H/L, DK, bộ thép và cao độ lấy từ bảng xuất. Mẫu lệch giữ hướng nguồn. Tham khảo [quản lý mẫu](../../StructuralDetails/README.md) để thêm mẫu mà không sửa mã chương trình.
 

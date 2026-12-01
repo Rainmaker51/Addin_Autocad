@@ -4,6 +4,8 @@ using System.Linq;
 using System.Web.Script.Serialization;
 namespace StructuralDetails.Protocol
 {
+    internal sealed class NoCompatibleTemplateException : InvalidOperationException
+    {internal NoCompatibleTemplateException():base("Chưa có mẫu sẵn hoặc mẫu gốc tương thích cho nhóm/dạng/B/H này.") {}}
     internal static class Json
     {
         internal static string Write<T>(T v)=>new JavaScriptSerializer{MaxJsonLength=32*1024*1024}.Serialize(v);
@@ -15,6 +17,7 @@ namespace StructuralDetails.Protocol
     internal sealed class Recipe
     {
         public string Kind {get;set;}="grid"; // fixed, grid, dynamic
+        public int GeometryRevision {get;set;}
         public double OriginX {get;set;}public double OriginY {get;set;}
         public List<Knot> X {get;set;}=new List<Knot>();public List<Knot> Y {get;set;}=new List<Knot>();
         public string Title {get;set;}public string Outline {get;set;}public string Note {get;set;}public string Tag4 {get;set;}
