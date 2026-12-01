@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -55,31 +55,29 @@ namespace FoundationStrip
             result.Boundary=result.DefaultBoundary();return result;
         }
         static bool OnLine(V p,GridAxis axis)=>Math.Abs((p-axis.A).Cross((axis.B-axis.A).Unit()))<0.01;
-        internal static AxisPlan Scan(Database db,Transaction tx,ObjectId[] selection)
+        internal static AxisPlan Scan(Database db,Transaction tx,ObjectId[] selection,string[] layers=null)
         {
             if(selection.Length>10000)throw new InvalidOperationException("Tối đa 10.000 đối tượng mỗi lần nhận trục.");var lines=new List<BackgroundLine>();var heads=new List<Tuple<V,string>>();
-            foreach(var id in selection){var e=tx.GetObject(id,OpenMode.ForRead) as Entity;if(e==null||e.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(db))continue;
-                if(e is Line||e is Polyline||e is Polyline2d){
-                    if(e is Line line&&(Math.Abs(line.StartPoint.Z)>1e-6||Math.Abs(line.EndPoint.Z)>1e-6)||e is Polyline poly&&Enumerable.Range(0,poly.NumberOfVertices).Any(i=>Math.Abs(poly.GetPoint3dAt(i).Z)>1e-6)||e is Polyline2d old&&old.Cast<ObjectId>().Select(v=>(Vertex2d)tx.GetObject(v,OpenMode.ForRead)).Any(v=>Math.Abs(v.Position.Z)>1e-6))throw new InvalidOperationException("Chỉ nhận trục trên WCS XY, cao độ Z = 0.");
-                    lines.AddRange(Cad.Lines(e,tx));
-                }
-                else if(e is BlockReference block){var values=block.AttributeCollection.Cast<ObjectId>().Select(a=>tx.GetObject(a,OpenMode.ForRead)).OfType<AttributeReference>().Select(a=>a.TextString.Trim()).Where(a=>a!="").ToArray();if(values.Length==1)heads.Add(Tuple.Create(new V(block.Position.X,block.Position.Y),values[0]));}
+            var refs=new List<OutputRef>();foreach(var id in selection){var e=tx.GetObject(id,OpenMode.ForRead) as Entity;if(e==null||!(e is Line||e is Polyline||e is Polyline2d||e is BlockReference)||e.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(db))continue;
+                var signature=Cad.Signature(e,tx);AxisBlocks.Read(e,tx,Autodesk.AutoCAD.Geometry.Matrix3d.Identity,null,e.Handle.ToString(),signature,lines,heads);refs.Add(new OutputRef{Handle=e.Handle.ToString(),Signature=signature});
             }
-            var result=AxisPlan.Recognize(lines);foreach(var axis in result.Axes){
+            if(layers!=null)lines=lines.Where(l=>layers.Contains(l.Caption)).ToList();
+            var result=AxisPlan.Recognize(lines);result.ScanLayers=layers;result.ScanReferences=refs;foreach(var axis in result.Axes){
                 var references=lines.GroupBy(l=>l.Handle).SelectMany(g=>g.Select((line,index)=>new {line,key=g.Key+"-"+index})).Where(v=>OnLine(v.line.A,axis)&&OnLine(v.line.B,axis)).Select(v=>v.key).OrderBy(v=>v,StringComparer.Ordinal).ToArray();axis.Key=(axis.Vertical?"X":"Y")+string.Join("_",references);
-                var names=heads.Where(h=>OnLine(h.Item1,axis)).Select(h=>h.Item2).Distinct().ToArray();if(names.Length>1)throw new InvalidOperationException("Hai đầu trục có tên khác nhau. Chỉ chọn trục và đầu trục tương ứng.");if(names.Length==1)axis.Label=names[0];}return result;
+                var names=heads.Where(h=>OnLine(h.Item1,axis)).Select(h=>h.Item2).Distinct().ToArray();if(names.Length>1)throw new InvalidOperationException("Hai đầu trục có tên khác nhau. Chỉ chọn trục và đầu trục tương ứng.");if(names.Length==1){axis.Label=names[0];axis.SourceLabel=true;}}return result;
         }
         internal static AxisPlan Refresh(Database db,Transaction tx,AxisPlan old)
         {
             if(old==null)throw new InvalidOperationException("Chưa nhận hệ trục.");AxisPlan fresh;
             if(old.ManagedId!=null)fresh=Managed(db,tx,old.ManagedId);
-            else{var ids=old.Sources.Select(s=>Cad.Resolve(db,tx,s.Handle)?.ObjectId??ObjectId.Null).Where(id=>!id.IsNull).Distinct().ToArray();if(ids.Length!=old.Sources.Select(s=>s.Handle).Distinct().Count())throw new InvalidOperationException("Trục nguồn đã xóa. Quét nhận lại đầy đủ.");fresh=Scan(db,tx,ids);foreach(var axis in fresh.Axes){var prior=old.Axes.FirstOrDefault(a=>a.Key==axis.Key);if(prior!=null)axis.Label=prior.Label;}}
+            else{var handles=old.Sources.Select(s=>s.Handle).Concat(old.ScanReferences.Select(s=>s.Handle)).Distinct().ToArray();var ids=handles.Select(handle=>Cad.Resolve(db,tx,handle)?.ObjectId??ObjectId.Null).Where(id=>!id.IsNull).Distinct().ToArray();if(ids.Length!=handles.Length)throw new InvalidOperationException("Trục nguồn đã xóa. Quét nhận lại đầy đủ.");fresh=Scan(db,tx,ids,old.ScanLayers);foreach(var axis in fresh.Axes){var prior=old.Axes.FirstOrDefault(a=>a.Key==axis.Key);if(prior!=null&&!axis.SourceLabel)axis.Label=prior.Label;}}
             if(old.Boundary.Count>0&&Codec.Write(old.Boundary)!=Codec.Write(old.DefaultBoundary())){fresh.ValidateBoundary(old.Boundary);fresh.Boundary=old.Boundary;}return fresh;
         }
         internal static void Verify(Database db,Transaction tx,AxisPlan grid)
         {
             if(grid==null)return;
             if(grid.ManagedId!=null&&Managed(db,tx,grid.ManagedId).SourceHash!=grid.SourceHash)throw new InvalidOperationException("Hệ trục Axis đã đổi. Cập nhật trục và bố trí/xem lại móng trước khi áp dụng.");
+            foreach(var reference in grid.ScanReferences){var e=Cad.Resolve(db,tx,reference.Handle);if(e==null||Cad.Signature(e,tx)!=reference.Signature)throw new InvalidOperationException("Block / đầu trục nguồn đã đổi. Cập nhật trục trước khi áp dụng.");}
             foreach(var source in grid.Sources.GroupBy(s=>s.Handle).Select(g=>g.First())){var e=Cad.Resolve(db,tx,source.Handle);if(e==null||Cad.Signature(e,tx)!=source.Signature)throw new InvalidOperationException("Trục nguồn đã sửa/xóa. Cập nhật trục trước khi áp dụng.");}
         }
     }

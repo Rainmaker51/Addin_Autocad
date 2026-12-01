@@ -1,6 +1,12 @@
-# Đặt hàng loạt chi tiết vào DWG đang mở — 0.6.0
+﻿# Đặt hàng loạt chi tiết vào DWG đang mở — 0.6.0
 
 Trong bảng Móng băng, chọn **Xuất chi tiết**. Nguồn là bảng hiện tại sau khi kết thúc ô đang sửa, kể cả bản nháp chưa áp dụng. Chọn các cấu kiện cần xuất, nhập cao độ chung/riêng, số chi tiết mỗi hàng và khoảng trống giữa các chi tiết. Addin tạo và kiểm tra các chi tiết, sau đó yêu cầu chọn **góc trên bên trái trong Model của DWG đang mở**. Các chi tiết xếp sang phải rồi xuống hàng, có khoảng trống theo khung lớn nhất để không chồng nhau.
+
+**0.10.0 — Nguồn mới:** tích **Dùng kho chi tiết kết cấu riêng (khác QA)** và chọn thư mục kho StructuralDetails. Dòng **Kiểm tra mẫu** báo mẫu sẵn hoặc tự điều chỉnh, mã và phiên bản. **Chọn mẫu cho dòng** chỉ liệt kê lựa chọn tương thích. Giữ ID kho/mẫu/revision, kiểm tra SHA-256, chặn mẫu ngừng dùng. Chọn lại mẫu để chuyển revision, không tự đổi revision đã lưu.
+
+Mỗi batch chụp riêng các DWG mẫu và kiểm tra hash của bytes thực dùng; Core không mở/sửa gói mẫu đã xuất làm bản vẽ làm việc. Worker dùng recipe/knot của mẫu; dải H cao/thấp không lấy lẫn nhau. B/H/L, DK, bộ thép và cao độ lấy từ bảng xuất. Mẫu lệch giữ hướng nguồn. Tham khảo [quản lý mẫu](../../StructuralDetails/README.md) để thêm mẫu mà không sửa mã chương trình.
+
+**Nguồn cũ:** bỏ tích kho riêng để chọn DWG hiệu chuẩn như các bản trước; các yêu cầu hiệu chuẩn bên dưới áp dụng cho chế độ này.
 
 Mỗi móng/dầm là một block chi tiết riêng trong DWG hiện hành, tỷ lệ chèn 1 theo đúng mẫu. Block chứa hình học, kích thước, hatch, các block thép động, ATT và FIELD. Không có bước chọn thư mục xuất cho người dùng. Lưu DWG để giữ toàn bộ kết quả. Undo CAD hoàn tác đợt đặt. Xuất thêm tạo một đợt mới, không thay chi tiết đã có.
 
@@ -22,3 +28,22 @@ Addin dựng trong bản tạm bằng Core Console AutoCAD 2021, lưu/mở hai v
 Bản tạm nằm trong `%LOCALAPPDATA%\FoundationStrip\detail-runs\<id>`, tự dọn sau khi đặt thành công hoặc hủy điểm đặt. Nếu lỗi, giữ nhật ký để chẩn đoán. Gói DLL chứa worker/kịch bản, máy sử dụng không cần SDK/csc. Lệnh mở bảng và điều phối vẫn là FSMOPEN/FSMACTION.
 
 Kiểm thử sau Build: `tools/Test-Details.ps1 -TemplateFile <mẫu DWG> -RunId <foundation-id-mới>`. Tạo chín chi tiết móng/B30/B22/chân thang từ bảng fixture rồi kiểm tra chèn chung một DWG, xung đột tên block, ATT/FIELD sau lưu/mở, bố trí không chồng và rollback. Fixture thuộc phiên trong `.tools/test-runs`; không chạy trên DWG công trình.
+## Cập nhật 0.7.0
+
+Cửa sổ xuất có bộ lọc theo nhóm và quản lý bộ thép. Các dòng đã tích vẫn được giữ khi lọc. Tự chọn bộ theo nhóm và Min ≤ H < Max, ưu tiên Min cao nhất. Chọn lại bộ hoặc Ø chủ riêng từng dòng; tên dầm dùng ATT DK, các tag và chấm thép chủ được đồng bộ. Bước riêng ưu tiên hơn chung; khi chung vẫn mặc định 150 thì dùng bước bộ thép (DT mặc định 200). Các bộ dựa trên cấu tạo của mẫu, chưa hỗ trợ thêm lớp hông hay tự thiết kế thép.
+
+L xuất làm tròn gần nhất 10 mm (nửa bước làm tròn lên), không sửa tọa độ nguồn. Tag 4 bám chấm thép sau chia lại. Ghi chú cọc tre có thể bật/tắt và sửa nội dung Unicode.
+
+Ba họ mẫu gạch nằm trong hàng cuối đã được hiệu chuẩn theo các title B4F9, B835, B68D. Lưu cấu hình từ một họ; nhập số bậc bất kỳ 1–12 với rộng/cao từ trên xuống. Khi xuất tạo lại bậc, hatch lót/gạch và dim; các dim gốc được giữ ẩn nếu cần giữ liên kết FIELD. Đây là các cấu hình tham số dựa trên ba họ đã duyệt; thêm DWG có cấu tạo khác cần hiệu chuẩn riêng. Mẫu cân trong file có kích thước hình học đo được theo tổng các đoạn, nhập lại chiều cao từng bậc nếu muốn khác số đo gốc.
+
+Mặt bằng có tên lưu trong FOUNDATION_STRIP_PLANS, tham chiếu PlanId tại graph đang mở. Đầu ra mỗi mặt bằng độc lập; copy không chia sẻ handles. Lưu/mở/đổi tên/xóa ghi trong một transaction và kiểm tra Revision. Xóa mặt bằng không xóa chi tiết đã xuất độc lập. Nên lưu các phương án ở vị trí CAD riêng nếu cần cùng hiển thị trên bản vẽ.
+
+Lưu mặt bằng lưu được cả bản nháp; cờ chờ Áp dụng được giữ khi mở lại. Lưu/đổi tên không tự vẽ lại CAD. Excel vẫn yêu cầu áp dụng để khớp bản vẽ. Lưu bản mới tách quyền sở hữu hình và giữ ở trạng thái chờ áp dụng. Khi mở một bản đã lưu, bản hiện tại chưa đặt tên nhưng có cấu kiện được giữ thành một bản tạm có tên thời gian.
+
+## Bổ sung 0.9.0
+
+DK: bảng mặt bằng có cột Ø chủ / DK cạnh H/L; giá trị được lưu trong cấu hình riêng của tuyến. Hộp xuất có cột DK cạnh H/L, trống để dùng loại/bộ thép. ATT DK trong block tên là nguồn FIELD cho các tag thép chủ số1/2.
+
+Giữ nguyên ghi chú cọc tre gốc: nội dung, font/style, định dạng, bề rộng và chiều cao chữ; chỉ dịch chuyển cùng hình. Không dựng lại bằng chữ Unicode mới.
+
+Bấm Đánh số lại để áp dụng mã chung cho bản vẽ cũ. Ngang trên xuống trước, dọc trái sang phải sau; xét L làm tròn10mm, cùng cấu tạo/thép. Hai phía lệch đối xứng cùng mã và xuất một hướng mẫu sẵn có, không đảo hướng. Mỗi mã được xuất một lần với SL bằng số tuyến tích chọn, lưu các ID tuyến trong dữ liệu chi tiết. Khác DK/bộ thép/cấu tạo sẽ tách mã; thay tham số xuất làm đổi nhóm mã cần cập nhật trên mặt bằng trước để tên khớp.

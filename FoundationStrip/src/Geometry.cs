@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -44,7 +44,7 @@ namespace FoundationStrip
         {
             var p=points.ToList();bool changed=true;while(changed&&p.Count>3){changed=false;for(int i=0;i<p.Count;i++){var a=p[i]-p[(i+p.Count-1)%p.Count];var b=p[(i+1)%p.Count]-p[i];if(a.Length<0.001||b.Length<0.001||Math.Abs(a.Cross(b))<0.001*(a.Length+b.Length)){p.RemoveAt(i);changed=true;break;}}}return p.ToArray();
         }
-        internal static List<Tuple<V,V>> SlopeNetwork(IEnumerable<Footing> footings)
+        internal static List<Tuple<V,V>> SlopeNetwork(IEnumerable<Footing> footings,DetailSettings settings=null)
         {
             var output=new List<Tuple<V,V>>();
             foreach(var group in footings.Where(f=>!f.BeamOnly&&!f.PadOnly).GroupBy(f=>f.Section.Level)){
@@ -53,22 +53,37 @@ namespace FoundationStrip
                 foreach(var a in outer){var nearest=inner.OrderBy(p=>(p-a).Length).FirstOrDefault();var d=nearest-a;if(d.Length<0.01)continue;
                     var owners=all.Where(f=>f.Section.Sloped&&Polygon(JoinedOutline(f,all,"base")).FillContains(new Point((a+d*0.1).X,(a+d*0.1).Y))).ToList();if(owners.Count==0)continue;
                     if(new[]{0.1,0.5,0.9}.Any(t=>!all.Any(f=>Polygon(JoinedOutline(f,all,"base")).FillContains(new Point((a+d*t).X,(a+d*t).Y)))||all.Any(f=>Polygon(JoinedOutline(f,all,"beam")).FillContains(new Point((a+d*t).X,(a+d*t).Y)))))continue;
-                    if(!output.Any(l=>(l.Item1-a).Length<0.01&&(l.Item2-nearest).Length<0.01))output.Add(Tuple.Create(a,nearest));
+                    if(!output.Any(l=>(l.Item1-a).Length<0.01&&(l.Item2-nearest).Length<0.01))output.AddRange(Outside(a,nearest,footings.Where(f=>f.BeamOnly&&Top(f,settings)>=Top(owners[0],settings)-.01).Select(f=>f.Outline("beam")).ToList()));
                 }
             }
             return output;
         }
-        internal static List<Tuple<V,V>> DrawingLines(IEnumerable<Footing> source,string role)
+        internal static List<Tuple<V,V>> DrawingLines(IEnumerable<Footing> source,string role,DetailSettings settings=null)
         {
             var all=source.ToList();var foundations=all.Where(f=>!f.BeamOnly).ToList();var result=new List<Tuple<V,V>>();
             Action<V[]> edges=p=>{for(int i=0;i<p.Length;i++)result.Add(Tuple.Create(p[i],p[(i+1)%p.Length]));};
-            foreach(var p in Union(foundations,role))edges(p);
-            if(role=="base")return result;
+            foreach(var level in foundations.GroupBy(f=>Top(f,settings)))foreach(var p in Union(level,role))for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],role=="lean"?new List<V[]>():all.Where(b=>b.BeamOnly&&Top(b,settings)>=level.Key-0.01).Select(b=>b.Outline("beam")).ToList()));
+            if(role=="base"){foreach(var f in foundations.Where(f=>f.Brick!=null))foreach(var c in f.Brick.Courses.Take(f.Brick.Courses.Count-1)){var a=f.A;var b=f.B;double left=f.Section.Side==0?c.Width/2:f.Section.Side==1?c.Width-f.Section.Beam/2:f.Section.Beam/2;double right=c.Width-left;result.Add(Tuple.Create(a+f.N*left,b+f.N*left));result.Add(Tuple.Create(a-f.N*right,b-f.N*right));}return result;}
             // Keep actual member footprints; separate union rings include courtyard holes and
             // treating each ring as filled would incorrectly hide beams in the open interior.
-            var masks=foundations.Select(f=>JoinedOutline(f,foundations,"base")).ToList();
-            foreach(var p in Union(all.Where(f=>f.BeamOnly),role))for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],masks));
+            foreach(var beam in all.Where(f=>f.BeamOnly&&(role!="lean"||f.Section.Lean>0))){
+                var masks=foundations.Where(f=>Top(f,settings)>=Top(beam,settings)-(role=="lean"?beam.Section.Height:0)-0.01).Select(f=>JoinedOutline(f,foundations,role=="beam"&&Top(beam,settings)>=Top(f,settings)-0.01?"beam":"base")).ToList();
+                masks.AddRange(all.Where(b=>b!=beam&&b.BeamOnly&&Top(b,settings)>=Top(beam,settings)-0.01).Select(b=>b.Outline(role)));
+                var p=JoinedOutline(beam,all,role);
+                if(role=="lean")foreach(var main in foundations.Where(f=>!f.PadOnly&&f.Section.Side!=0&&Math.Abs(f.Direction.Cross(beam.Direction))>.05&&new[]{beam.A,beam.B}.Any(v=>V.Distance(v,f.A,f.B)<=f.Section.Width+beam.LeanStart+beam.LeanEnd))){
+                    // Flush outer edge of an eccentric footing is also the boundary for adjoining lean.
+                    int sign=main.Section.Side;double boundary=-sign*main.Section.Beam/2;
+                    p=ClipHalfPlane(p,main.A,main.N,boundary,sign);
+                    if(p.Length<3)break;
+                }
+                for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],masks));
+            }
             return result;
+        }
+        static double Top(Footing f,DetailSettings settings)=>settings==null?f.Section.Level:DetailData.PlanTop(settings,f);
+        internal static V[] ClipHalfPlane(V[] polygon,V origin,V normal,double boundary,int sign)
+        {
+            var output=new List<V>();for(int i=0;i<polygon.Length;i++){var a=polygon[i];var b=polygon[(i+1)%polygon.Length];double da=((a-origin).Dot(normal)-boundary)*sign,db=((b-origin).Dot(normal)-boundary)*sign;if(da>=-0.001)output.Add(a);if((da>=0)!=(db>=0))output.Add(a+(b-a)*(da/(da-db)));}return output.ToArray();
         }
         // Clip original strokes only; polygon subtraction would introduce false end caps at crossings.
         internal static IEnumerable<Tuple<V,V>> Outside(V a,V b,List<V[]> masks)

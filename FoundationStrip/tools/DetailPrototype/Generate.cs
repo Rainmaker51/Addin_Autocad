@@ -16,6 +16,7 @@ public static partial class DetailPrototype
 {
     public sealed class Input
     {
+        public SteelInput Steel {get;set;}public double MainDiameter {get;set;}public BrickInput Brick {get;set;}public bool ShowPileNote {get;set;}public string PileNote {get;set;}
         public string Name { get; set; }
         public string Code { get; set; }
         public string TitleHandle { get; set; }
@@ -426,7 +427,7 @@ public static partial class DetailPrototype
                 if (!retained.Contains(id)) { entity.Erase(); continue; }
                 if (!(entity is Hatch)) Move(entity);
             }
-            int dotCount = PlaceDots(database, tx, retained, dotPrototype);
+            int dotCount = PlaceDots(database, tx, retained, dotPrototype);ApplySteelAndNote(database,tx,retained);
             report.Add("Transverse dots=" + dotCount + "; spacing limit=" + input.Spacing);
             var title = (BlockReference)tx.GetObject(Resolve(database, input.TitleHandle), OpenMode.ForRead);
             title.UpgradeOpen();

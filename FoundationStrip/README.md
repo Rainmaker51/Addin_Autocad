@@ -1,10 +1,58 @@
-# FoundationStrip 0.6.0 — Móng băng
+﻿# FoundationStrip 0.10.0 — Móng băng
 
-Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài. Source của công cụ này nằm hoàn toàn trong thư mục `FoundationStrip`.
+Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài.
+
+0.10.0 đọc **kho chi tiết kết cấu riêng**, tách khỏi QA: trong **Xuất chi tiết**, tích **Dùng kho chi tiết kết cấu riêng (khác QA)**, chọn thư mục kho, kiểm tra trạng thái mẫu và **Chọn mẫu cho dòng** nếu cần. Mẫu đúng kích thước được ưu tiên; nếu thiếu, dùng mẫu gốc tương thích và báo rõ tự điều chỉnh. Giữ ID kho/mẫu/revision, kiểm tra hash, chặn mẫu ngừng dùng và các tuyến cùng mã chọn khác mẫu. Không cần mở addin quản lý mẫu khi xuất. Bỏ tích để dùng file DWG hiệu chuẩn cũ.
+
+Kho đã duyệt: `G:\Thelighthome\2.Lighthome\0.Rainmaker_Dev\KHO-CHI-TIET-KET-CAU`. Hướng dẫn thêm/cập nhật mẫu không sửa code: [StructuralDetails](../StructuralDetails/README.md). Giao thức được liên kết nguồn vào DLL/worker, không cần kèm DLL giao diện StructuralDetails trong gói FoundationStrip. Source nghiệp vụ nằm trong FoundationStrip; phần giao thức và CAD engine dùng chung nằm trong StructuralDetails.
+
+Đã kiểm tra 128 điều kiện dữ liệu, 26 luồng native (gồm 5 chi tiết từ kho riêng chèn/lưu/mở lại), 12 chi tiết DWG cũ và WPF ở hai kích thước. Giữ nguyên ghi chú cọc tre và FIELD DK, không mirror mẫu lệch. Chữ FIELD hiển thị đúng ngay sau xuất/chèn và vẫn liên kết khi đổi DK tiếp; vị trí ATT không bị dịch hai lần khi kéo block tag. Chưa nghiệm thu chuột toàn luồng Manager/Ribbon, dock/DPI hoặc máy thứ hai. Bản candidate chưa tự kích hoạt trong Manager.
 
 Đặc tả đã duyệt: [docs/SPEC.md](docs/SPEC.md).
 
-## Thay đổi 0.6.0
+## Kiểm chứng bản 0.9.0 — 01/12/2026
+
+Đạt 128 kiểm tra dữ liệu, 25 luồng native AutoCAD và WPF ở hai kích thước. Kiểm tra nút Đánh số lại và sửa DK bằng ô DataGrid thật; cùng mã giữ riêng ID/tọa độ tuyến, tách mã khi đổi DK và lưu/mở lại. Xuất 12 chi tiết từ 13 tuyến có một nhóm SL=2, chèn cùng DWG, lưu/mở lại, FIELD thép chủ vẫn trỏ ATT DK; kiểm tra nguyên văn MText cọc tre/font/định dạng/bề rộng/cao chữ từ mẫu. Móng lệch hai phía sử dụng cùng hướng mẫu gốc, không mirror. DWG gốc giữ SHA256 D52AA60407A0F2CFA9E1B65A368DB05785DDC2DD3537AA61096D5BE686B8414C.
+
+Chưa nghiệm thu chuột toàn luồng Manager/Ribbon, dock/DPI hoặc máy thứ hai. Catalog khi kiểm tra đang chọn 0.8.0-605ed2a05c4a; bản 0.9.0 là gói ứng viên để Cập nhật file trên đúng mục FoundationStrip hiện có. Với mặt bằng cũ, bấm Đánh số lại rồi Áp dụng vào CAD để dùng quy tắc mới.
+
+## Thay đổi 0.9.0
+
+- Giữ nguyên MText ghi chú cọc tre đáy móng từ DWG mẫu: nội dung, font/style và định dạng trong chuỗi, chiều cao chữ, bề rộng. Chỉ dịch chuyển cùng chi tiết; không xóa rồi dựng lại Unicode. Bật/tắt hiển thị vẫn có; phần nhập lại nội dung được thay bằng mô tả giữ nguyên mẫu.
+- Cột **Ø chủ / DK (mm)** nằm giữa H và L ở bảng mặt bằng; sửa từng tuyến và lưu chung vào cấu hình xuất của tuyến đó. Hộp xuất đưa **Ø chủ / DK riêng** tới cạnh H/L, trống để kế thừa loại/bộ thép. Giá trị xuất ghi vào ATT DK của block tên chi tiết; FIELD ở các tag thép chủ số1/2 tiếp tục tham chiếu ATT này. Bảng CAD/Excel cũng có DK. Đổi cấu hình xuất cần Áp dụng lại để bảng mặt bằng CAD khớp.
+- **Đánh số lại**: tuyến ngang trên xuống dưới trước, tuyến dọc trái sang phải sau, MB/DM có dãy số riêng; xét theo hệ trục khi có lưới. Cùng cấu tạo và L làm tròn gần nhất 10 mm dùng chung mã; lệch trái/phải đối xứng được gộp và cùng xuất theo một hướng mẫu gốc, không đảo hướng. Khác B/H/đế/lót/cao độ/thép/DK/bước/đầu cuối hoặc ghi chú cấu tạo thì tách mã. Không gộp hình học của các tuyến ở vị trí khác nhau.
+- Mặt bằng mới và Bố trí tự động dùng quy tắc mới. Mặt bằng cũ giữ mã cho tới khi bấm Đánh số lại; sau đó mã được tự cập nhật khi chỉnh thông số. Không sửa mã bằng tay trong chế độ này. Móng đơn/móng gạch giữ cách đánh riêng hiện có.
+- Khi xuất, các tuyến tích chọn cùng mã chỉ tạo một chi tiết, ATT SL là số tuyến được chọn, dữ liệu kèm giữ danh sách ID từng tuyến. Bảng mặt bằng/CAD/Excel giữ từng tuyến và vị trí để tra cứu, chiều dài đo không bị thay đổi. Nếu sửa tham số trong hộp xuất làm thay đổi nhóm mã, cần chỉnh trên mặt bằng và đánh số/áp dụng trước để tên mặt bằng và chi tiết thống nhất.
+- Schema7 đọc1–6; không dùng bản≤0.8.0 lưu ngược DWG đã nâng schema. File DWG mẫu gốc và bộ hiệu chuẩn được giữ, chưa triển khai kho mẫu mới.
+
+## Kiểm chứng bản 0.8.0 — 01/12/2026
+
+Build net48/x64 không lỗi/cảnh báo. Đạt 121 kiểm tra dữ liệu và 24 luồng native AutoCAD: thêm kiểm tra block lồng, xoay/âm/tỷ lệ không đều, ATT đổi tên và cập nhật; lưu/sao chép/mở/xóa mặt bằng với ID loại ổn định; 12 chi tiết chèn vào một DWG và lưu/mở lại. WPF kiểm tra ở 1440/1000 và hộp chi tiết 1160/850, chọn loại bằng ComboBox thật trong ô bảng; JSON mang bộ thép và DWG mẫu được nạp lại/so byte. Worker xuất chi tiết giữ nguyên hash đã kiểm tra. Mẫu DWG gốc giữ nguyên SHA256 D52AA60407A0F2CFA9E1B65A368DB05785DDC2DD3537AA61096D5BE686B8414C.
+
+Chưa nghiệm thu thao tác chuột toàn luồng qua Manager/Ribbon, dock/DPI và máy thứ hai. Gói mới là ứng viên trong _Development; catalog đang chọn 0.7.0-eb55a19bc4b2. Cập nhật file trên đúng mục FoundationStrip hiện có khi đưa vào sử dụng, không nhập thêm một mục trùng.
+
+## Thay đổi 0.8.0
+
+- Tab **Quản lý loại** nằm giữa Thông số và Thư viện. Mỗi loại có ID riêng, nhóm cấu kiện, tiết diện, bộ thép thường / H≥700 và mẫu chi tiết. Tạo từ cấu kiện chọn hoặc thông số móng băng hiện tại, nhân bản, sửa tên/thông số/thép/mẫu. Với móng gạch, chỉnh các bậc trong nhóm Móng gạch rồi tạo loại từ cấu kiện đó. Đổi tên cập nhật tên đang hiển thị; thay kích thước định nghĩa chỉ sửa cấu kiện khi bấm **Cập nhật cấu kiện cùng loại**. Loại đang dùng phải đổi sang loại khác trước khi xóa.
+- Bấm đúp ô **Loại** ở bảng dưới để chọn danh sách cùng nhóm. Đổi loại giữ mã, tuyến/chiều dài, vị trí, phía lệch và cao độ. Thông số sửa riêng hiện “đã chỉnh riêng”. Lựa chọn bộ thép riêng ở hộp xuất chi tiết vẫn được ưu tiên; để trống để dùng bộ thép của loại hoặc tự động theo H.
+- Xuất loại chọn / toàn bộ ra một JSON phiên bản 1; nạp trên DWG/máy khác. Khi trùng chọn giữ / thay định nghĩa / nhân bản. JSON kèm bộ thép và DWG mẫu nếu đã chọn mẫu tồn tại (tối đa 20 MB); DWG được kiểm tra SHA256 và giải nén vào bộ nhớ mẫu cục bộ. Thiếu mẫu sẽ báo để chọn trước khi xuất. Chỉ các họ mẫu đã hiệu chuẩn được xuất, không biến DWG bất kỳ thành mẫu mới. Nạp thay định nghĩa chưa tự cập nhật cấu kiện đã vẽ. Lưu mặt bằng / Áp dụng và Save DWG để giữ các loại trong DWG.
+- Thanh công cụ gom **Vẽ Móng** (Móng Băng / Móng Đơn / Móng Gạch) và **Vẽ Dầm** (Vẽ Dầm / Dầm Chân Thang / Dầm theo điểm CAD). Nhóm chọn/di chuyển/kéo mã/kéo dim/thu phóng nằm cạnh nhau.
+- Mã mới MB-01, DM-01; dầm hiển thị DM-01(22x40) theo cm. Chân thang đầu tiên DM-CT, tiếp theo DM-CT-02…; móng đơn MD-01, gạch MG-01. Giữ mã cũ khi mở dữ liệu; Đánh số lại chủ động chuyển mã.
+- Nét dầm cùng cốt tới mép dầm móng băng; thấp hơn bị che bởi đế, cao hơn đi qua vùng móng bên dưới. Nét đế/vát dưới dầm cùng/cao hơn được cắt. Lót có kiểm tra riêng theo cốt đáy dầm và không vượt mép ngoài móng lệch khi nối vào biên. Preview/CAD dùng cốt của hộp xuất chi tiết: mặc định móng/dầm -900 mm, chân thang ±0.00; cao độ Section khác 0 hoặc cốt riêng được ưu tiên. Cốt riêng trong bảng xuất cũng dùng cho mặt bằng; Áp dụng lại sau khi đổi cốt để cập nhật nét CAD.
+- Quét nhận trục hỗ trợ block nội bộ lồng tới 16 cấp, tọa độ di chuyển/quay/tỷ lệ kể cả âm và không đều, ATT tên đầu trục; chọn layer tim trục khi có nhiều layer và kiểm tra nhận trước khi đưa vào preview. Giữ trục cục bộ, theo dõi thay đổi block/ATT; Cập nhật trục đọc lại nguồn. Không nhận Xref; trục phải là đoạn thẳng trên WCS XY, Z=0. Bộ nhận lưới hiện có yêu cầu hai họ trục vuông góc phù hợp.
+- Schema 6 đọc 1–5, chuyển tên loại cũ sang ID và giữ thông số/mã đã vẽ. Không dùng bản ≤0.7.0 ghi ngược DWG đã lưu schema6.
+
+## Thay đổi 0.7.0
+
+- Mặt bằng đã lưu trong DWG: lưu/cập nhật, lưu bản mới, mở, đổi tên, xóa. Lưu toàn bộ trục/nền, móng/dầm, thông số, bộ thép và cấu hình chi tiết. Mỗi mặt bằng sở hữu đầu ra riêng; bản sao mới chưa có đầu ra. Áp dụng cập nhật đúng mặt bằng đang mở. Khi tạo bản sao và muốn vẽ ở chỗ khác, Đặt vị trí CAD trước khi Áp dụng. Xóa mặt bằng xóa đầu ra mặt bằng đó, không xóa chi tiết độc lập đã xuất. Save DWG để giữ; thao tác quản lý có Undo CAD.
+- Bộ lọc Tất cả/MB/DM/MD/DT/MG trong bảng và preview; bảng xuất chi tiết có bộ lọc riêng. Lọc chỉ đổi phần đang xem, không xóa dữ liệu; các dòng đã tích xuất được giữ kể cả khi tạm ẩn.
+- Thông số hai cột từ độ rộng 240 DIP để bảng trái gọn ở tỷ lệ người dùng đã chọn.
+- L trong bảng xuất chi tiết và ATT CD làm tròn gần nhất 10 mm, 1506.877926 → 1510. Chiều dài/tọa độ nguồn và bảng chiều dài mặt bằng giữ chính xác.
+- Quản lý bộ thép theo tên/nhóm, khoảng Min ≤ H < Max, số thanh trên/dưới, Ø chủ/đai/đế và bước. H≥700 mặc định chọn bộ mẫu 700; không có bộ phù hợp thì chặn xuất. Chọn riêng từng dòng hoặc để trống để tự chọn theo H. Ø chủ riêng cập nhật ATT DK tên dầm, tag chủ và chấm thép chủ. Bộ mặc định bám mẫu; có thể nhân bản/sửa/xóa. Phạm vi hiện tại là hai lớp thép chủ trên/dưới và cấu tạo đai của mẫu, không tự tạo thêm lớp thép hông hay tính thiết kế chịu lực.
+- Ghi chú cọc tre bật/tắt và sửa nội dung khi xuất. Mặc định D60–D80 dài 2 m, 25 cọc/m², phủ cát đầu cọc dày 100 mm theo mẫu. Tag thép số 4 được đặt đúng tâm chấm thép đã chia lại theo B/a.
+- Ba họ móng gạch đã khoanh trong mẫu: MG1 lệch, MG2 cân, MG3 lệch nhiều bậc. Nhập bậc từ trên xuống dạng rộng x cao (mm), cách bằng dấu ;, nhập giằng/dầm, lót, nhô và cao độ; lưu cấu hình mới từ họ mẫu đang chọn. Đặt tuyến trên preview hoặc hai điểm CAD. Mặt bằng có nét từng bậc, mã MG, thống kê riêng. Khi xuất chi tiết tạo lại đường bao bậc/hatch/dim theo số bậc đang nhập; giữ tag và FIELD của mẫu. Thêm cấu hình không có nghĩa tự hiệu chuẩn một DWG mẫu khác.
+- Schema 5 đọc 1–4. Không dùng 0.6.0 hoặc cũ hơn ghi ngược DWG đã nâng schema. Giữ lệnh, GUID và Manager tool ID; không thay bản đang cài bằng tay.
+## Lịch sử 0.6.0
 
 Xuất chung chi tiết móng, dầm B30 (300 mm), B22 (220 mm) và dầm chân thang vào DWG đang mở. Dầm móng cùng cốt mặt dầm móng đã thiết lập; dầm chân thang mặc định ±0.00, giữ bệ gạch 330×140 và lót 530×100 theo mẫu. Có cột cốt mặt trên riêng, H/L theo bảng, tag thép và FIELD giữ nguyên. Hướng dẫn tại [docs/DETAIL-EXPORT.md](docs/DETAIL-EXPORT.md).
 

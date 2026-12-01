@@ -11,7 +11,7 @@ namespace FoundationStrip
         internal void Add(StackPanel cell){cell.Margin=new Thickness(3,0,5,5);foreach(var child in cell.Children)if(child is TextBlock label){label.TextWrapping=TextWrapping.Wrap;label.FontSize=11;label.MinHeight=28;}Children.Add(cell);}
         protected override Size MeasureOverride(Size size)
         {
-            Columns=double.IsInfinity(size.Width)||size.Width>=380?2:1;double w=double.IsInfinity(size.Width)?400:size.Width;double height=0;
+            Columns=double.IsInfinity(size.Width)||size.Width>=240?2:1;double w=double.IsInfinity(size.Width)?400:size.Width;double height=0;
             for(int i=0;i<Children.Count;i+=Columns){double row=0;for(int j=i;j<Math.Min(i+Columns,Children.Count);j++){Children[j].Measure(new Size(w/Columns,double.PositiveInfinity));row=Math.Max(row,Children[j].DesiredSize.Height);}height+=row;}
             return new Size(w,height);
         }

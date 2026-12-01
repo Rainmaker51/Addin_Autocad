@@ -71,6 +71,9 @@ namespace FoundationStrip
                 foreach(var job in jobs){
                     using(var source=new Database(false,true)){
                         source.ReadDwgFile(Path.Combine(directory,job.Name+".dwg"),FileOpenMode.OpenForReadAndAllShare,false,null);source.CloseInput(true);
+                        using(var warm=source.TransactionManager.StartTransaction()){
+                            var model=(BlockTableRecord)warm.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForRead);Evaluate(source,warm,model.Cast<ObjectId>());warm.Commit();
+                        }
                         using(var read=source.TransactionManager.StartOpenCloseTransaction()){
                             var model=(BlockTableRecord)read.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForRead);
                             var ids=model.Cast<ObjectId>().ToArray();if(ids.Length==0)throw new InvalidOperationException(job.Code+": chi tiết trống.");
@@ -117,6 +120,13 @@ namespace FoundationStrip
             for(int pass=0;pass<3;pass++)foreach(var obj in objects.Where(o=>o.HasFields)){
                 var field=(Field)tx.GetObject(obj.GetField(),OpenMode.ForWrite);field.SetFieldCode(field.GetFieldCode(FieldCodeFlags.AddMarkers));field.Evaluate((int)FieldEvaluationContext.Demand,database);
                 if(pass==2&&field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("FIELD chưa cập nhật khi đặt chi tiết: #"+obj.Handle);
+            }
+            foreach(var obj in objects.Where(o=>o.HasFields)){
+                var field=(Field)tx.GetObject(obj.GetField(),OpenMode.ForRead);if(field.Value==null)continue;
+                string value=Convert.ToString(field.Value,CultureInfo.InvariantCulture);if(!obj.IsWriteEnabled)obj.UpgradeOpen();
+                if(obj is DBText text){text.TextString=value;text.AdjustAlignment(database);}else if(obj is MText mt)mt.Contents=value;
+                if(!obj.HasFields)throw new InvalidOperationException("Mất FIELD khi cập nhật chữ: #"+obj.Handle);
+                ((Entity)obj).RecordGraphicsModified(true);
             }
         }
     }

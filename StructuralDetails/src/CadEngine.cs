@@ -1,0 +1,104 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using StructuralDetails.Protocol;
+namespace StructuralDetails.Native
+{
+    internal static class CadEngine
+    {
+        internal static Entity Resolve(Database db,Transaction tx,string handle){if(string.IsNullOrEmpty(handle))return null;if(!long.TryParse(handle,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out long h)||!db.TryGetObjectId(new Handle(h),out ObjectId id)||id.IsErased)return null;return tx.GetObject(id,OpenMode.ForRead) as Entity;}
+        internal static IEnumerable<DBObject> Objects(Entity e,Transaction tx){yield return e;if(e is BlockReference b)foreach(ObjectId id in b.AttributeCollection)yield return tx.GetObject(id,OpenMode.ForRead);}
+        internal static void Evaluate(Database db,Transaction tx,IEnumerable<ObjectId> ids)
+        {
+            var objects=ids.Where(id=>!id.IsErased).SelectMany(id=>Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx)).ToList();
+            for(int pass=0;pass<3;pass++)foreach(var o in objects.Where(o=>o.HasFields)){
+                var f=(Field)tx.GetObject(o.GetField(),OpenMode.ForWrite);f.SetFieldCode(f.GetFieldCode(FieldCodeFlags.AddMarkers));f.Evaluate((int)FieldEvaluationContext.Demand,db);
+                if(pass==2&&f.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("FIELD không cập nhật được #"+o.Handle);
+            }
+            // Evaluation updates Field.Value; AutoCAD 2021 can retain the previous text
+            // graphics (or internal _FldId placeholders) after cloning nested fields.
+            // Refresh only the display cache. The attached field dictionary stays live.
+            foreach(var o in objects.Where(o=>o.HasFields)){
+                var f=(Field)tx.GetObject(o.GetField(),OpenMode.ForRead);if(f.Value==null)continue;
+                string value=Convert.ToString(f.Value,CultureInfo.InvariantCulture);if(!o.IsWriteEnabled)o.UpgradeOpen();
+                if(o is DBText text){text.TextString=value;text.AdjustAlignment(db);}else if(o is MText mt)mt.Contents=value;
+                if(!o.HasFields)throw new InvalidOperationException("Mất FIELD khi cập nhật chữ #"+o.Handle);
+                ((Entity)o).RecordGraphicsModified(true);
+            }
+        }
+        internal static List<ObjectId> Closure(Database db,Transaction tx,IEnumerable<ObjectId> input)
+        {
+            var result=new HashSet<ObjectId>(input);var queue=new Queue<ObjectId>(result);while(queue.Count>0){if(result.Count>10000)throw new InvalidOperationException("Mỗi mẫu tối đa 10.000 đối tượng.");var e=tx.GetObject(queue.Dequeue(),OpenMode.ForRead) as Entity;if(e==null)continue;foreach(var o in Objects(e,tx).Where(v=>v.HasFields)){var field=(Field)tx.GetObject(o.GetField(),OpenMode.ForRead);foreach(System.Text.RegularExpressions.Match match in Regex.Matches(field.GetFieldCode(FieldCodeFlags.AddMarkers),@"Object\((\d+)\)")){var id=new ObjectId(new IntPtr(long.Parse(match.Groups[1].Value)));var linked=tx.GetObject(id,OpenMode.ForRead);if(linked is AttributeReference)id=linked.OwnerId;var target=tx.GetObject(id,OpenMode.ForRead) as Entity;if(target==null||target.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(db))throw new InvalidOperationException("FIELD tham chiếu ngoài nhóm Model; đưa đủ đối tượng nguồn vào mẫu.");if(result.Add(id))queue.Enqueue(id);}}}return result.ToList();
+        }
+        internal static Template Capture(Database source,IEnumerable<ObjectId> selected,Template spec,string file)
+        {
+            using(var tx=source.TransactionManager.StartOpenCloseTransaction()){
+                var ids=Closure(source,tx,selected);if(ids.Count==0)throw new InvalidOperationException("Chọn cụm chi tiết trong Model.");foreach(var id in ids){var e=tx.GetObject(id,OpenMode.ForRead) as Entity;if(e==null||e.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(source))throw new InvalidOperationException("Chọn đối tượng trực tiếp trong Model.");CheckSupported(e);}
+                using(var target=new Database(true,true))using(var map=new IdMapping()){
+                    target.Insunits=source.Insunits;source.WblockCloneObjects(new ObjectIdCollection(ids.ToArray()),SymbolUtilityServices.GetBlockModelSpaceId(target),map,DuplicateRecordCloning.MangleName,false);
+                    Func<string,string> remap=h=>{if(string.IsNullOrEmpty(h))return h;var e=Resolve(source,tx,h)??throw new InvalidOperationException("Đối tượng vai trò đã mất.");if(!map.Contains(e.ObjectId))throw new InvalidOperationException("Vai trò không nằm trong cụm mẫu được chọn.");return map[e.ObjectId].Value.Handle.ToString();};
+                    var t=StructuralDetails.Protocol.Json.Copy(spec);t.Recipe.Title=remap(t.Recipe.Title);t.Recipe.Outline=remap(t.Recipe.Outline);t.Recipe.Note=remap(t.Recipe.Note);t.Recipe.Tag4=remap(t.Recipe.Tag4);t.Recipe.TopBars=t.Recipe.TopBars.Select(remap).ToList();t.Recipe.BottomBars=t.Recipe.BottomBars.Select(remap).ToList();t.Recipe.Dots=t.Recipe.Dots.Select(remap).ToList();t.Recipe.Rigid=t.Recipe.Rigid.Select(remap).ToList();
+                    using(var read=target.TransactionManager.StartTransaction()){var model=(BlockTableRecord)read.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(target),OpenMode.ForRead);Evaluate(target,read,model.Cast<ObjectId>());t.Preview=Sketch(target,read,model.Cast<ObjectId>());read.Commit();}target.SaveAs(file,DwgVersion.AC1032);return t;
+                }
+            }
+        }
+        static void CheckSupported(Entity e){if(!(e is Line||e is Polyline||e is Circle||e is Arc||e is DBText||e is MText||e is BlockReference||e is RotatedDimension||e is AlignedDimension||e is Leader||e is Hatch||e is AttributeDefinition))throw new InvalidOperationException("Chưa hỗ trợ đối tượng trong mẫu: "+e.GetType().Name);}
+        internal static void Generate(Job job,string output)
+        {
+            job.Template.Validate();if(Store.HashFile(job.Asset)!=job.AssetHash)throw new InvalidOperationException("DWG mẫu sai hash.");var t=job.Template;var values=new Dictionary<string,double>(t.Source);foreach(var pair in job.Values)values[pair.Key]=pair.Value;
+            if(values.Values.Any(n=>double.IsNaN(n)||double.IsInfinity(n))||values["DK"]<=0||values["A"]<=0||values["S"]!=t.Source["S"])throw new InvalidOperationException("Thông số xuất không hợp lệ; tỷ lệ giữ theo mẫu.");
+            if(new[]{"strip","beam","stair"}.Contains(t.Category)){
+                if((values["TOPCOUNT"]!=t.Source["TOPCOUNT"]||values["DK"]!=t.Source["DK"])&&t.Recipe.TopBars.Count==0||(values["BOTTOMCOUNT"]!=t.Source["BOTTOMCOUNT"]||values["DK"]!=t.Source["DK"])&&t.Recipe.BottomBars.Count==0)throw new InvalidOperationException("Mẫu chưa gán đủ chấm thép chủ để đổi số lượng/đường kính.");
+                if(t.Category=="strip"&&values["A"]!=t.Source["A"]&&t.Recipe.Dots.Count==0)throw new InvalidOperationException("Mẫu chưa gán chấm thép ngang để đổi bước.");
+            }
+            double b=values["B"],h=values["H"];if(b<t.MinB||b>t.MaxB||h<t.MinH||h>=t.MaxH||t.ExactB&&Math.Abs(b-t.Source["B"])>.001||t.ExactH&&Math.Abs(h-t.Source["H"])>.001)throw new InvalidOperationException("Kích thước vượt phạm vi mẫu.");
+            using(var db=new Database(false,true)){
+                db.ReadDwgFile(job.Asset,FileOpenMode.OpenForReadAndAllShare,false,null);db.CloseInput(true);var previous=HostApplicationServices.WorkingDatabase;
+                try{HostApplicationServices.WorkingDatabase=db;using(var tx=db.TransactionManager.StartTransaction()){
+                    var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForWrite);var ids=model.Cast<ObjectId>().ToList();var x=t.Recipe.Kind=="grid"?new AxisMap(t.Recipe.X,values):null;var y=t.Recipe.Kind=="grid"?new AxisMap(t.Recipe.Y,values):null;
+                    Func<Point3d,Point3d> point=p=>x==null?p:new Point3d(t.Recipe.OriginX+x.Map(p.X-t.Recipe.OriginX),t.Recipe.OriginY+y.Map(p.Y-t.Recipe.OriginY),p.Z);
+                    foreach(var id in ids){var entity=(Entity)tx.GetObject(id,OpenMode.ForWrite);CheckSupported(entity);if(t.Recipe.Kind=="grid")Move(entity,tx,point,t.Recipe.Rigid.Contains(entity.Handle.ToString()));}
+                    if(t.Recipe.Kind=="dynamic")foreach(var block in ids.Select(id=>tx.GetObject(id,OpenMode.ForWrite)).OfType<BlockReference>().Where(v=>v.IsDynamicBlock))foreach(DynamicBlockReferenceProperty property in block.DynamicBlockReferencePropertyCollection)if(t.Recipe.Dynamic.TryGetValue(property.PropertyName,out string expression)){if(property.ReadOnly)throw new InvalidOperationException("Tham số block chỉ đọc: "+property.PropertyName);property.Value=Expression.Eval(expression,values);}
+                    var title=Resolve(db,tx,t.Recipe.Title) as BlockReference??throw new InvalidOperationException("Chọn block tên chi tiết có ATT.");foreach(ObjectId aid in title.AttributeCollection){var a=(AttributeReference)tx.GetObject(aid,OpenMode.ForWrite);if(!t.Recipe.Attributes.TryGetValue(a.Tag,out string parameter))continue;if(a.HasFields)throw new InvalidOperationException("ATT đầu vào đang là FIELD: "+a.Tag);if(parameter=="Code")a.TextString=job.Code;else if(values.TryGetValue(parameter,out double number))a.TextString=parameter=="LEVEL"?(Math.Abs(number)<.001?"%%p0.00":(number/1000).ToString("0.000",CultureInfo.InvariantCulture)):number.ToString("0.###",CultureInfo.InvariantCulture);}
+                    var note=Resolve(db,tx,t.Recipe.Note);if(note!=null){note.UpgradeOpen();note.Visible=job.ShowNote;}
+                    foreach(var id in ids)foreach(var obj in Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx)){
+                        if(obj.HasFields){var field=(Field)tx.GetObject(obj.GetField(),OpenMode.ForWrite);var before=field.GetFieldCode(FieldCodeFlags.AddMarkers);string spacing=t.Source["A"].ToString("0.########",CultureInfo.InvariantCulture);field.SetFieldCode(Regex.Replace(before,@"/\s*"+Regex.Escape(spacing)+@"(?![\d.])","/"+values["A"].ToString("0.########",CultureInfo.InvariantCulture)));}
+                    }
+                    Evaluate(db,tx,ids);Rebars(db,tx,model,t,values,ids);Evaluate(db,tx,ids);if(!string.IsNullOrEmpty(t.Recipe.Tag4)){var tag=Resolve(db,tx,t.Recipe.Tag4) as BlockReference;var dots=t.Recipe.Dots.Select(k=>Resolve(db,tx,k)).Where(e=>e!=null&&!e.IsErased).ToList();if(tag!=null&&dots.Count>0){var tip=Arrow(tag);var nearest=dots.Select(Center).OrderBy(p=>p.DistanceTo(tip)).First();Translate(tag,tx,nearest-tip);}}
+                    foreach(var id in ids.Where(i=>!i.IsErased)){var e=(Entity)tx.GetObject(id,OpenMode.ForRead);var shape=e.GeometricExtents;if(double.IsNaN(shape.MinPoint.X)||double.IsInfinity(shape.MaxPoint.Y))throw new InvalidOperationException("Hình mẫu không hợp lệ sau khi kéo.");}tx.Commit();}
+                    db.SaveAs(output,DwgVersion.AC1032);
+                }finally{HostApplicationServices.WorkingDatabase=previous;}
+            }
+            using(var reopened=new Database(false,true)){reopened.ReadDwgFile(output,FileOpenMode.OpenForReadAndAllShare,false,null);reopened.CloseInput(true);using(var tx=reopened.TransactionManager.StartTransaction()){var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(reopened),OpenMode.ForRead);Evaluate(reopened,tx,model.Cast<ObjectId>());tx.Commit();}reopened.SaveAs(output,DwgVersion.AC1032);}
+        }
+        internal static Point3d Center(Entity e){var b=e.GeometricExtents;return b.MinPoint+(b.MaxPoint-b.MinPoint)*.5;}
+        internal static Point3d Arrow(BlockReference b){if(b.IsDynamicBlock){var ps=b.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>().ToArray();int i=Array.FindIndex(ps,p=>p.PropertyName=="Angle1");if(i>=0&&i+1<ps.Length&&ps[i+1].Value is Point3d point)return point.TransformBy(b.BlockTransform);}return b.Position;}
+        // TransformBy already transforms owned AttributeReferences in AutoCAD 2021.
+        // Applying the same displacement to them again separates SH/DK from the tag.
+        static void Translate(Entity e,Transaction tx,Vector3d delta){e.UpgradeOpen();e.TransformBy(Matrix3d.Displacement(delta));}
+        static void Move(Entity e,Transaction tx,Func<Point3d,Point3d> map,bool rigid)
+        {
+            if(rigid||e is BlockReference||e is Circle||e is Arc||e is DBText||e is MText){var anchor=e is BlockReference b?Arrow(b):e is MText m?m.Location:e is DBText text?text.Position:e is Circle c?c.Center:e is Arc a?a.Center:Center(e);Translate(e,tx,map(anchor)-anchor);return;}
+            if(e is Line line){line.StartPoint=map(line.StartPoint);line.EndPoint=map(line.EndPoint);return;}
+            if(e is Polyline poly){if(poly.Closed&&poly.NumberOfVertices>0&&Enumerable.Range(0,poly.NumberOfVertices).Any(i=>Math.Abs(poly.GetBulgeAt(i))>.001)&&poly.GeometricExtents.MaxPoint.DistanceTo(poly.GeometricExtents.MinPoint)<200){var p=Center(poly);Translate(poly,tx,map(p)-p);return;}for(int i=0;i<poly.NumberOfVertices;i++){var p=map(poly.GetPoint3dAt(i));poly.SetPointAt(i,new Point2d(p.X,p.Y));}return;}
+            if(e is Leader leader){for(int i=0;i<leader.NumVertices;i++)leader.SetVertexAt(i,map(leader.VertexAt(i)));return;}
+            if(e is RotatedDimension dim){var text=map(dim.TextPosition);bool automatic=dim.UsingDefaultTextPosition;dim.XLine1Point=map(dim.XLine1Point);dim.XLine2Point=map(dim.XLine2Point);dim.DimLinePoint=map(dim.DimLinePoint);if(!automatic)dim.TextPosition=text;dim.RecomputeDimensionBlock(true);return;}
+            if(e is AlignedDimension aligned){aligned.XLine1Point=map(aligned.XLine1Point);aligned.XLine2Point=map(aligned.XLine2Point);aligned.DimLinePoint=map(aligned.DimLinePoint);aligned.RecomputeDimensionBlock(true);return;}
+            if(e is Hatch hatch){var loops=new List<Tuple<HatchLoopTypes,Point2dCollection,DoubleCollection>>();for(int i=0;i<hatch.NumberOfLoops;i++){var loop=hatch.GetLoopAt(i);var points=new Point2dCollection();var bulges=new DoubleCollection();if(loop.IsPolyline)foreach(BulgeVertex v in loop.Polyline){var p=map(new Point3d(v.Vertex.X,v.Vertex.Y,0));points.Add(new Point2d(p.X,p.Y));bulges.Add(v.Bulge);}else foreach(Curve2d c in loop.Curves){if(!(c is LineSegment2d segment))throw new InvalidOperationException("Hatch cong cần khai báo giữ hình.");var p=map(new Point3d(segment.StartPoint.X,segment.StartPoint.Y,0));points.Add(new Point2d(p.X,p.Y));bulges.Add(0);}loops.Add(Tuple.Create(loop.LoopType,points,bulges));}hatch.Associative=false;while(hatch.NumberOfLoops>0)hatch.RemoveLoopAt(0);foreach(var l in loops)hatch.AppendLoop(l.Item1,l.Item2,l.Item3);hatch.EvaluateHatch(true);}
+        }
+        static void Rebars(Database db,Transaction tx,BlockTableRecord model,Template t,Dictionary<string,double> p,List<ObjectId> ids)
+        {
+            foreach(var pair in new[]{Tuple.Create(t.Recipe.TopBars,"TOPCOUNT"),Tuple.Create(t.Recipe.BottomBars,"BOTTOMCOUNT"),Tuple.Create(t.Recipe.Dots,"DOTCOUNT")}){
+                var old=pair.Item1.Select(h=>Resolve(db,tx,h)).Where(e=>e!=null&&!e.IsErased).ToList();if(old.Count==0)continue;int count=pair.Item2=="DOTCOUNT"?Math.Max(1,(int)Math.Ceiling(p["B"]/p["A"])):(int)p[pair.Item2];if(count<1||count>2000)throw new InvalidOperationException("Số thanh/chấm thép vượt giới hạn.");
+                var centers=old.Select(Center).OrderBy(v=>v.X).ToList();var first=centers.First();var last=centers.Last();var prototype=(Entity)old[0].Clone();var origin=Center(prototype);foreach(var e in old){e.UpgradeOpen();e.Erase();ids.Remove(e.ObjectId);}pair.Item1.Clear();for(int i=0;i<count;i++){var e=(Entity)prototype.Clone();var target=count==1?(first+(last-first)*.5):first+(last-first)*(i/(count-1.0));e.TransformBy(Matrix3d.Scaling(p[pair.Item2=="DOTCOUNT"?"BASE":"DK"]/t.Source[pair.Item2=="DOTCOUNT"?"BASE":"DK"],origin));e.TransformBy(Matrix3d.Displacement(target-origin));model.AppendEntity(e);tx.AddNewlyCreatedDBObject(e,true);pair.Item1.Add(e.Handle.ToString());ids.Add(e.ObjectId);}prototype.Dispose();
+            }
+            foreach(var b in ids.Where(i=>!i.IsErased).Select(i=>tx.GetObject(i,OpenMode.ForRead)).OfType<BlockReference>()){var at=b.AttributeCollection.Cast<ObjectId>().Select(i=>(AttributeReference)tx.GetObject(i,OpenMode.ForWrite)).ToList();string n=at.FirstOrDefault(a=>a.Tag=="SH")?.TextString;if(n==null)continue;foreach(var a in at.Where(a=>!a.HasFields)){if(a.Tag=="THEPDAI")a.TextString="A"+p["A"].ToString("0.###",CultureInfo.InvariantCulture);if(a.Tag=="DK")a.TextString=(n=="1"||n=="2"?p["DK"]:n=="3"?p["STIRRUP"]:p["BASE"]).ToString("0.###",CultureInfo.InvariantCulture);if(a.Tag=="SL"&&(n=="1"||n=="2"))a.TextString=((int)p[n=="1"?"BOTTOMCOUNT":"TOPCOUNT"]).ToString();}}
+        }
+        internal static List<Segment> Sketch(Database db,Transaction tx,IEnumerable<ObjectId> ids){var result=new List<Segment>();Action<Entity,Matrix3d,int> draw=null;draw=(e,m,depth)=>{if(depth>8||result.Count>25000)return;if(e is BlockReference b){foreach(ObjectId id in (BlockTableRecord)tx.GetObject(b.BlockTableRecord,OpenMode.ForRead))if(tx.GetObject(id,OpenMode.ForRead) is Entity child)draw(child,m*b.BlockTransform,depth+1);return;}if(e is Curve curve){int count=e is Line?1:40;try{for(int n=0;n<count;n++){var a=curve.GetPointAtParameter(curve.StartParam+(curve.EndParam-curve.StartParam)*n/count).TransformBy(m);var c=curve.GetPointAtParameter(curve.StartParam+(curve.EndParam-curve.StartParam)*(n+1)/count).TransformBy(m);result.Add(new Segment{X1=a.X,Y1=a.Y,X2=c.X,Y2=c.Y});}}catch{}}};foreach(var id in ids)if(tx.GetObject(id,OpenMode.ForRead) is Entity e)draw(e,Matrix3d.Identity,0);return result;}
+    }
+}

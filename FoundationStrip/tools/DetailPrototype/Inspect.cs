@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -72,6 +72,7 @@ public static class DetailInspect
         }
         double[] bounds = null;
         try { var e = entity.GeometricExtents; bounds = new[] { e.MinPoint.X, e.MinPoint.Y, e.MaxPoint.X, e.MaxPoint.Y }; } catch { }
+        var multiline=entity as MText;
         var attribute = entity as AttributeReference;
         var text = entity as DBText;
         var dim = entity as RotatedDimension;
@@ -105,7 +106,7 @@ public static class DetailInspect
         return new
         {
             handle = entity.Handle.ToString(), objectId = entity.ObjectId.OldIdPtr.ToInt64().ToString(),
-            type = entity.GetType().Name, layer = entity.Layer, bounds, blockName, attributes, fields, fieldReferences,
+            type = entity.GetType().Name, layer = entity.Layer, visible=entity.Visible, mtextContents=multiline?.Contents,mtextWidth=multiline?.Width,mtextHeight=multiline?.TextHeight,mtextStyle=multiline==null?null:((TextStyleTableRecord)transaction.GetObject(multiline.TextStyleId,OpenMode.ForRead)).Name, bounds, blockName, attributes, fields, fieldReferences,
             points = polyline == null ? null : Enumerable.Range(0, polyline.NumberOfVertices).Select(i => new[] { polyline.GetPoint3dAt(i).X, polyline.GetPoint3dAt(i).Y, polyline.GetBulgeAt(i) }).ToArray(),
             hatchLoops,
             hatchArea,

@@ -1,0 +1,3 @@
+# StructuralDetails
+
+Independent structural detail warehouse, explicitly separate from QA. Follow ../Quy Tac Trien Khai Addin standards for Manager, Axis UI, packaging and owned test cleanup. Do not write QA catalog/assets. Keep all code for this addin here; protocol source may be linked into consumers without an assembly dependency on this UI. Target AutoCAD2021/net48/x64. Stable commands SDKOPEN and SDKACTION, one Ribbon pin SDKOPEN. Never edit Manager catalog/_Installed manually. Shared template IDs, immutable revisions, checksums, atomic catalog and optimistic concurrency are required. User DWGs are read-only during registration; native tests use owned copies only.

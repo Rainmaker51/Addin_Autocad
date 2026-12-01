@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -6,7 +6,7 @@ namespace FoundationStrip
 {
     public sealed class GridAxis
     {
-        public string Key {get;set;} public string Label {get;set;}
+        public string Key {get;set;} public string Label {get;set;} public bool SourceLabel {get;set;}
         public V A {get;set;} public V B {get;set;}
         public bool Vertical {get;set;}
     }
@@ -14,6 +14,8 @@ namespace FoundationStrip
     {
         public string ManagedId {get;set;} public int Revision {get;set;}
         public string Name {get;set;} public string SourceHash {get;set;}
+        public string[] ScanLayers {get;set;}
+        public List<OutputRef> ScanReferences {get;set;}=new List<OutputRef>();
         public List<GridAxis> Axes {get;set;}=new List<GridAxis>();
         public List<BackgroundLine> Sources {get;set;}=new List<BackgroundLine>();
         public List<V> Boundary {get;set;}=new List<V>();
@@ -88,7 +90,7 @@ namespace FoundationStrip
             foreach(var old in existing.Where(o=>!generated.Any(f=>f.AxisKey==o.AxisKey)))if(!overwrite&&old.AutoStamp!=Stamp(old)){next.Add(Codec.Clone(old));preserved++;}
             project.Footings=next;project.Normalize();foreach(var old in protectedMembers){int index=project.Footings.FindIndex(f=>f.Id==old.Id);project.Footings.RemoveAll(f=>f.Id==old.Id);project.Footings.Insert(Math.Max(0,Math.Min(index,project.Footings.Count)),old);}
             foreach(var f in project.Footings.Where(f=>!string.IsNullOrEmpty(f.AxisKey)&&!protectedMembers.Any(o=>o.Id==f.Id)))f.AutoStamp=Stamp(f);
-            return preserved;
+            project.SharedNaming=true;ComponentNaming.Assign(project);return preserved;
         }
     }
 }

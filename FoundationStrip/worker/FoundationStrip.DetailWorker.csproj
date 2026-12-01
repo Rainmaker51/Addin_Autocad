@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net48</TargetFramework><PlatformTarget>x64</PlatformTarget><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AutoCadDir Condition="'$(AutoCadDir)'==''">$(ProgramFiles)/Autodesk/AutoCAD 2021</AutoCadDir></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../tools/DetailPrototype/Generate.cs"/><Compile Include="../tools/DetailPrototype/GenerateBeam.cs"/><Compile Include="../tools/DetailPrototype/Inspect.cs"/><Compile Include="../tools/DetailPrototype/Render.cs"/>
+  <ItemGroup><Compile Include="../../StructuralDetails/protocol/*.cs"/><Compile Include="../../StructuralDetails/src/CadEngine.cs"/><Compile Include="../../StructuralDetails/tools/BatchWorker.cs"/>
+    <Compile Include="../tools/DetailPrototype/Generate.cs"/><Compile Include="../tools/DetailPrototype/GenerateBeam.cs"/><Compile Include="../tools/DetailPrototype/GenerateProfiles.cs"/><Compile Include="../tools/DetailPrototype/Inspect.cs"/><Compile Include="../tools/DetailPrototype/Render.cs"/>
     <Reference Include="acmgd" HintPath="$(AutoCadDir)/acmgd.dll" Private="false"/><Reference Include="acdbmgd" HintPath="$(AutoCadDir)/acdbmgd.dll" Private="false"/><Reference Include="accoremgd" HintPath="$(AutoCadDir)/accoremgd.dll" Private="false"/><Reference Include="System.Web.Extensions"/>
   </ItemGroup>
 </Project>

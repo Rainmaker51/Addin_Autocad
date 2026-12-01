@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -17,9 +17,9 @@ namespace FoundationStrip
         void UpdateTypePlaceholder(){if(typePlaceholder!=null){typePlaceholder.Text=Draft.Types.Count==0?"Chưa lưu loại tiết diện":"Chọn loại đã lưu";typePlaceholder.Visibility=types.SelectedItem==null?Visibility.Visible:Visibility.Collapsed;}}
         void ConfigureTable()
         {
-            AddTableColumn("Mã","Code","code");AddTableColumn("Loại","Type","type");AddTableColumn("Vị trí / trục","Location","location");
+            AddTableColumn("Mã","Code","code");AddTableColumn("Loại","TypeDisplay","type");AddTableColumn("Vị trí / trục","Location","location");
             AddTableColumn("Vị trí dầm","SideName","side",new[]{"Cân","Lệch trái","Lệch phải"});AddTableColumn("Dạng đế","BaseShapeName","shape",new[]{"Vát","Chữ nhật"});
-            AddTableColumn("B đế (mm)","Width","width");AddTableColumn("B dầm (mm)","Section.Beam","beam");AddTableColumn("H dầm / dày móng (mm)","Section.Height","height");AddTableColumn("L (m) · tự tính","LengthM","length",null,true);
+            AddTableColumn("B đế (mm)","Width","width");AddTableColumn("B dầm (mm)","Section.Beam","beam");AddTableColumn("H dầm / dày móng (mm)","Section.Height","height");AddTableColumn("Ø chủ / DK (mm)","MainDiameterDisplay","diameter");AddTableColumn("L (m) · tự tính","LengthM","length",null,true);
             AddTableColumn("Cao độ (mm)","Section.Level","level");AddTableColumn("Dày mép (mm)","Section.Edge","edge");AddTableColumn("Dày chân (mm)","Section.Root","root");AddTableColumn("Dày lót (mm)","Section.Lean","lean");AddTableColumn("Nhô lót (mm)","Section.Overhang","overhang");AddTableColumn("Ghi chú","Note","note");
             List.BeginningEdit+=(s,e)=>{if(loading||e.Column.IsReadOnly){e.Cancel=true;return;}if(timer.IsEnabled){try{Flush();}catch(Exception ex){Status.Text=ex.Message;}e.Cancel=true;}};
             List.CellEditEnding+=(s,e)=>{
@@ -33,8 +33,8 @@ namespace FoundationStrip
         }
         void AddTableColumn(string title,string path,string key,string[] options=null,bool readOnly=false)
         {
-            DataGridColumn column=new DraftColumn{Header=title,Path=path,Options=options};
-            column.IsReadOnly=readOnly;column.SortMemberPath=path;column.MinWidth=90;column.Width=new DataGridLength(key=="note"?150:100);tableKeys[column]=key;List.Columns.Add(column);
+            DataGridColumn column=new DraftColumn{Header=title,Path=path,Options=options,OptionSource=key=="type"?new Func<Footing,string[]>(f=>Draft.DesignTypes.Where(t=>t.Group==f.Group).Select(t=>t.Name).ToArray()):null};
+            column.IsReadOnly=readOnly;column.SortMemberPath=path;column.MinWidth=90;column.Width=new DataGridLength(key=="note"?150:key=="diameter"?135:100);tableKeys[column]=key;List.Columns.Add(column);
         }
         internal void CommitTable()
         {
@@ -50,12 +50,13 @@ namespace FoundationStrip
             Preview.Selected=new HashSet<string>{id};
             return Change(()=>{
                 var f=Draft.Footings.Single(x=>x.Id==id);var input=(value??"").Trim();
-                if(key=="code"){if(input.Length==0)throw new InvalidOperationException("Mã không được để trống.");f.Code=input;}
+                if(f.Brick!=null&&!new[]{"code","type","location","note"}.Contains(key))throw new InvalidOperationException("Sửa từng bậc/kích thước trong nhóm Móng gạch rồi Áp dụng cho móng gạch chọn.");
+                if(key=="code"){if(Draft.SharedNaming)throw new InvalidOperationException("Mã tự đánh theo trục và cấu tạo; không sửa riêng một tuyến.");if(input.Length==0)throw new InvalidOperationException("Mã không được để trống.");f.Code=input;}
+                else if(key=="diameter"){if(f.PadOnly)throw new InvalidOperationException("Móng đơn chưa có mẫu thép chủ.");double d;if(!double.TryParse(input,NumberStyles.Float,CultureInfo.InvariantCulture,out d)||double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new InvalidOperationException("Nhập đường kính thép chủ / DK > 0.");DetailOverride row;if(!Draft.DetailSettings.Overrides.TryGetValue(f.Id,out row))Draft.DetailSettings.Overrides[f.Id]=row=new DetailOverride();row.MainDiameter=d;}
                 else if(key=="location")f.Location=value??"";
                 else if(key=="note")f.Note=value??"";
                 else if(key=="type"){
-                    if(input.Length==0)throw new InvalidOperationException("Tên loại không được để trống.");var type=f.Group=="strip"?Draft.Types.FirstOrDefault(t=>t.Name==input):null;
-                    if(type!=null){int side=f.Section.Side;double level=f.Section.Level;f.Section=type.Copy();f.Section.Side=side;f.Section.Level=level;}else f.Section.Name=input;
+                    var type=Draft.DesignTypes.FirstOrDefault(t=>t.Group==f.Group&&t.Name==input);if(type==null)throw new InvalidOperationException("Chọn loại đã lưu trong danh sách hoặc tạo loại ở tab Quản lý loại.");type.Apply(f);
                 }else if(key=="side"){
                     if(f.PadOnly)throw new InvalidOperationException("Móng đơn hiện đặt cân tâm.");if(input!="Cân"&&input!="Lệch trái"&&input!="Lệch phải")throw new InvalidOperationException("Chọn Cân / Lệch trái / Lệch phải.");f.Section.Side=input=="Cân"?0:input=="Lệch trái"?1:-1;
                 }else if(key=="shape"){
@@ -83,10 +84,10 @@ namespace FoundationStrip
     // This permits validation/Undo and editing calculated display properties through the command handler.
     internal sealed class DraftColumn : DataGridColumn
     {
-        internal string Path;internal string[] Options;
+        internal string Path;internal string[] Options;internal Func<Footing,string[]> OptionSource;
         object Value(object item){object value=item;foreach(string name in Path.Split('.'))value=value?.GetType().GetProperty(name)?.GetValue(value,null);return value;}
         protected override FrameworkElement GenerateElement(DataGridCell cell,object dataItem){var text=new TextBlock{VerticalAlignment=VerticalAlignment.Center};if(dataItem is Footing f&&(f.BeamOnly&&Path=="Width"||f.PadOnly&&Path=="Section.Beam")){text.Text="—";return text;}text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(Path){Mode=BindingMode.OneWay});return text;}
-        protected override FrameworkElement GenerateEditingElement(DataGridCell cell,object dataItem){string value=Convert.ToString(Value(dataItem),CultureInfo.CurrentCulture);if(Options!=null)return new ComboBox{ItemsSource=Options,SelectedItem=value,MinWidth=80};return new TextBox{Text=value??"",MinWidth=60};}
+        protected override FrameworkElement GenerateEditingElement(DataGridCell cell,object dataItem){string value=Convert.ToString(Value(dataItem),CultureInfo.CurrentCulture);var options=OptionSource!=null?OptionSource((Footing)dataItem):Options;if(options!=null)return new ComboBox{ItemsSource=options,SelectedItem=OptionSource!=null?((Footing)dataItem).Type:value,MinWidth=80,IsTextSearchEnabled=true};return new TextBox{Text=value??"",MinWidth=60};}
         protected override object PrepareCellForEdit(FrameworkElement editingElement,RoutedEventArgs editingEventArgs){editingElement.Focus();if(editingElement is TextBox text){text.SelectAll();return text.Text;}return (editingElement as ComboBox)?.SelectedItem;}
     }
 }

@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,9 +23,9 @@ namespace FoundationStrip
         {
             Directory.CreateDirectory(run);
             File.WriteAllText(Path.Combine(run,"owner.json"),Codec.Write(new{component="FoundationStrip",createdUtc=DateTime.UtcNow.ToString("o")}));
-            foreach(var pair in new[]{new[]{"FoundationStrip.DetailWorker.dll","FoundationStrip.DetailWorker.dll"},new[]{"FoundationStrip.DetailRun.ps1","Run.ps1"}})
+            foreach(var pair in new[]{new[]{"FoundationStrip.DetailWorker.dll","FoundationStrip.DetailWorker.dll"},new[]{settings.UseDetailLibrary?"FoundationStrip.LibraryRun.ps1":"FoundationStrip.DetailRun.ps1","Run.ps1"}})
                 using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(pair[0]))using(var output=File.Create(Path.Combine(run,pair[1]))){if(input==null)throw new InvalidOperationException("Gói cài thiếu bộ xuất chi tiết.");input.CopyTo(output);}
-            var data=Path.Combine(run,"table-snapshot.json");File.WriteAllText(data,Codec.Write(new{Footings=jobs}),new UTF8Encoding(true));
+            var data=Path.Combine(run,"table-snapshot.json");File.WriteAllText(data,Codec.Write(settings.UseDetailLibrary?(object)jobs.Select(j=>StructuralDetails.Protocol.Json.Read<StructuralDetails.Protocol.Job>(j.LibraryJobJson)).ToList():new{Footings=jobs}),new UTF8Encoding(true));
             var root=Path.Combine(run,"drawings");Directory.CreateDirectory(root);
             var batch="ChiTietMong-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
             var stage=Path.Combine(root,batch+".incomplete");var final=Path.Combine(root,batch);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -52,9 +52,15 @@ namespace FoundationStrip
         public bool BeamOnly {get;set;}
         public bool PadOnly {get;set;}
         public bool Stair {get;set;}
-        [ScriptIgnore] public string Group=>PadOnly?"pad":Stair?"stair":BeamOnly?"beam":"strip";
-        [ScriptIgnore] public string GroupName=>PadOnly?"Móng đơn":Stair?"Dầm chân thang":BeamOnly?"Dầm riêng":"Móng băng";
+        public BrickProfile Brick {get;set;}
+        [ScriptIgnore] public string Group=>Brick!=null?"brick":PadOnly?"pad":Stair?"stair":BeamOnly?"beam":"strip";
+        [ScriptIgnore] public string GroupName=>Brick!=null?"Móng gạch":PadOnly?"Móng đơn":Stair?"Dầm chân thang":BeamOnly?"Dầm riêng":"Móng băng";
         public List<string> HostFootingIds {get;set;}=new List<string>();
+        public string DesignTypeId {get;set;} public string TypeSectionSignature {get;set;} public string TypeBrickSignature {get;set;} public string TypeTemplate {get;set;} public string TypeSteelId {get;set;} public string TypeTallSteelId {get;set;}
+        [ScriptIgnore] public bool TypeModified=>!string.IsNullOrEmpty(DesignTypeId)&&(TypeSectionSignature!=DesignType.Signature(Section)||(Brick!=null&&TypeBrickSignature!=DesignType.BrickSignature(Brick)));
+        [ScriptIgnore] public string MainDiameterDisplay {get;set;}
+        [ScriptIgnore] public string TypeDisplay=>Type+(TypeModified?" · đã chỉnh riêng":"");
+        [ScriptIgnore] public string DisplayLabel=>BeamOnly?Code+"("+(Section.Beam/10).ToString("0.#",CultureInfo.InvariantCulture)+"x"+(Section.Height/10).ToString("0.#",CultureInfo.InvariantCulture)+")":Code+" · "+Type;
         public string Code {get;set;}
         public V A {get;set;} public V B {get;set;}
         public Section Section {get;set;}=new Section();
@@ -66,7 +72,7 @@ namespace FoundationStrip
         [ScriptIgnore] public double Length=>(B-A).Length;
         [ScriptIgnore] public string LengthM=>(Length/1000).ToString("0.000",CultureInfo.InvariantCulture);
         [ScriptIgnore] public string Type=>Section.Name;
-        [ScriptIgnore] public string Shape=>PadOnly?"Chữ nhật":BeamOnly?(Stair?"Dầm chân thang":"Dầm riêng"):(Section.Side==0?"Cân":"Lệch")+(Section.Sloped?" / vát":" / chữ nhật");
+        [ScriptIgnore] public string Shape=>Brick!=null?"Móng gạch · mẫu "+Brick.Template:PadOnly?"Chữ nhật":BeamOnly?(Stair?"Dầm chân thang":"Dầm riêng"):(Section.Side==0?"Cân":"Lệch")+(Section.Sloped?" / vát":" / chữ nhật");
         [ScriptIgnore] public double Width=>Section.Width;
         [ScriptIgnore] public string BeamSize=>Section.Beam+" × "+Section.Height;
         [ScriptIgnore] public string SideName=>Section.Side==0?"Cân":Section.Side==1?"Lệch trái":"Lệch phải";
@@ -100,9 +106,13 @@ namespace FoundationStrip
     { public string Handle {get;set;} public string Signature {get;set;} public string FootingId {get;set;} }
     public sealed class Project
     {
-        public int Schema {get;set;}=4;
+        public int Schema {get;set;}=7;
+        public bool SharedNaming {get;set;}
         public int Revision {get;set;}
         public DetailSettings DetailSettings {get;set;}=new DetailSettings();
+        public string PlanId {get;set;}public string PlanName {get;set;}
+        public bool NeedsApply {get;set;}
+        public List<BrickProfile> BrickProfiles {get;set;}=BrickProfile.Defaults();public int NextBrickNumber {get;set;}=1;
         public int NextNumber {get;set;}=1;
         public int NextBeamNumber {get;set;}=1;
         public int NextPadNumber {get;set;}=1;public int NextStairNumber {get;set;}=1;
@@ -115,6 +125,7 @@ namespace FoundationStrip
         public static Section NewBeamPreset(string name)=>new Section{Name=name,Width=220,Beam=220,Height=300,Edge=200,Root=200,Sloped=false,Lean=100,Overhang=55};
         public List<Footing> Footings {get;set;}=new List<Footing>();
         public List<Section> Types {get;set;}=new List<Section>();
+        public List<DesignType> DesignTypes {get;set;}=new List<DesignType>();
         public List<BackgroundLine> Background {get;set;}=new List<BackgroundLine>();
         public AxisPlan Grid {get;set;}
         public Dictionary<string,Binding> Bindings {get;set;}=new Dictionary<string,Binding>();
@@ -125,28 +136,31 @@ namespace FoundationStrip
         public bool ShowDim {get;set;}=true; public bool ShowLabel {get;set;}=true; public bool ShowLean {get;set;}=true; public bool ShowSlope {get;set;}=true;
         public bool ShowTable {get;set;}=true;
         public bool ShowAxes {get;set;}=true; public bool ShowAxisDimensions {get;set;}=true;
-        public void Number(Footing f){if(string.IsNullOrEmpty(f.Code)){do{f.Code=f.PadOnly?"MD"+(NextPadNumber++).ToString("00"):f.Stair?"DT"+(NextStairNumber++).ToString("00"):f.BeamOnly?"DM"+(NextBeamNumber++).ToString("00"):"MB"+(NextNumber++).ToString("00");}while(Footings.Any(x=>x!=f&&x.Code==f.Code));}}
+        public void Number(Footing f){if(string.IsNullOrEmpty(f.Code)){do{f.Code=f.Brick!=null?"MG-"+(NextBrickNumber++).ToString("00"):f.PadOnly?"MD-"+(NextPadNumber++).ToString("00"):f.Stair?(NextStairNumber++==1?"DM-CT":"DM-CT-"+(NextStairNumber-1).ToString("00")):f.BeamOnly?"DM-"+(NextBeamNumber++).ToString("00"):"MB-"+(NextNumber++).ToString("00");}while(Footings.Any(x=>x!=f&&x.Code==f.Code));}}
         public void Normalize()
         {
+            foreach(var f in Footings.Where(f=>f.Brick!=null)){f.Brick.Validate();f.Section.Level=f.Brick.Level;f.Section.Side=f.Brick.Template==2?0:-1;f.Section.Width=f.Brick.Width;f.Section.Beam=f.Brick.Beam;f.Section.Height=f.Brick.Height;f.Section.Lean=f.Brick.Lean;f.Section.Overhang=f.Brick.Overhang;f.Section.Sloped=false;f.Section.Edge=f.Section.Root=Math.Min(f.Brick.Height,f.Brick.Courses.Last().Height);}
             foreach(var f in Footings.Where(f=>f.BeamOnly)){var s=f.Section;s.Width=s.Beam;s.Sloped=false;s.Edge=s.Root=Math.Min(s.Edge,s.Height);f.StartExtra=f.EndExtra=0;}
             foreach(var f in Footings.Where(f=>f.PadOnly)){var s=f.Section;s.Beam=s.Width;s.Side=0;s.Sloped=false;s.Edge=s.Root=s.Height;f.StartExtra=f.EndExtra=0;}
             foreach(var f in Footings)Number(f);
+            TypeLibrary.Migrate(this);
             ConnectEnds();
             bool changed=true;
             while(changed){changed=false;
                 for(int i=0;i<Footings.Count&&!changed;i++)for(int j=i+1;j<Footings.Count;j++){
                     var a=Footings[i];var b=Footings[j];var u=a.Direction;
-                    if(a.PadOnly||b.PadOnly||a.Group!=b.Group||a.Section.Signature()!=OrientedSignature(a,b)||a.Location!=b.Location||a.Note!=b.Note)continue;
+                    if(a.PadOnly||b.PadOnly||a.Group!=b.Group||a.DesignTypeId!=b.DesignTypeId||a.Section.Signature()!=OrientedSignature(a,b)||a.Location!=b.Location||a.Note!=b.Note)continue;
                     if(Math.Abs(u.Cross(b.Direction))>1e-8||Math.Abs((b.A-a.A).Cross(u))>0.01)continue;
                     double t=(b.A-a.A).Dot(u),s=(b.B-a.A).Dot(u),lo=Math.Min(t,s),hi=Math.Max(t,s);
                     if(lo>a.Length+0.01||hi< -0.01)continue;
                     // Endpoint extras are retained only at the two outer endpoints.
                     var points=new[]{Tuple.Create(0.0,a.A,a.StartExtra,a.LeanStart),Tuple.Create(a.Length,a.B,a.EndExtra,a.LeanEnd),Tuple.Create(t,b.A,b.StartExtra,b.LeanStart),Tuple.Create(s,b.B,b.EndExtra,b.LeanEnd)}.OrderBy(x=>x.Item1).ToList();
                     a.A=points.First().Item2;a.B=points.Last().Item2;a.StartExtra=points.First().Item3;a.LeanStart=points.First().Item4;a.EndExtra=points.Last().Item3;a.LeanEnd=points.Last().Item4;
-                    int an,bn;if(int.TryParse(a.Code?.Replace("MB",""),out an)&&int.TryParse(b.Code?.Replace("MB",""),out bn)?an>bn:string.CompareOrdinal(a.Code,b.Code)>0)a.Code=b.Code;
+                    int an,bn;if(int.TryParse(a.Code?.Replace("MB","").Replace("-",""),out an)&&int.TryParse(b.Code?.Replace("MB","").Replace("-",""),out bn)?an>bn:string.CompareOrdinal(a.Code,b.Code)>0)a.Code=b.Code;
                     Footings.RemoveAt(j);changed=true;break;
                 }
             }
+            if(SharedNaming)ComponentNaming.Assign(this);
             foreach(var beam in Footings.Where(f=>f.BeamOnly))beam.HostFootingIds=Footings.Where(f=>!f.BeamOnly&&new[]{beam.A,beam.B,(beam.A+beam.B)*0.5}.Any(p=>Contains(f.Outline("base"),p))).Select(f=>f.Id).ToList();
         }
         static bool Contains(V[] polygon,V point){double sign=0;for(int i=0;i<polygon.Length;i++){double cross=(polygon[(i+1)%polygon.Length]-polygon[i]).Cross(point-polygon[i]);if(Math.Abs(cross)<0.01)continue;if(sign!=0&&Math.Sign(cross)!=Math.Sign(sign))return false;sign=cross;}return true;}
@@ -166,7 +180,7 @@ namespace FoundationStrip
         {
             var errors=new List<string>();
             foreach(var f in Footings){var e=f.Section.Validate();if(e!=null)errors.Add(f.Code+": "+e);if(f.Length<1||new[]{f.A.X,f.A.Y,f.B.X,f.B.Y,f.StartExtra,f.EndExtra,f.LeanStart,f.LeanEnd}.Any(x=>double.IsNaN(x)||double.IsInfinity(x))||Math.Min(Math.Min(f.StartExtra,f.EndExtra),Math.Min(f.LeanStart,f.LeanEnd))<0)errors.Add(f.Code+": tuyến/độ nhô không hợp lệ.");}
-            if(Footings.GroupBy(f=>f.Code).Any(g=>g.Count()>1))errors.Add("Mã móng bị trùng.");
+            foreach(var group in Footings.GroupBy(f=>f.Code).Where(g=>g.Count()>1)){try{if(!SharedNaming||group.Any(f=>f.Group!="strip"&&!f.BeamOnly)||group.Select(f=>ComponentNaming.Key(this,f)).Distinct().Count()!=1)errors.Add("Mã "+group.Key+": trùng mã nhưng khác cấu tạo / L / thép.");}catch(Exception ex){errors.Add(ex.Message);}}
             if(Scale<=0||double.IsNaN(Scale)||double.IsInfinity(Scale))errors.Add("Tỷ lệ phải > 0.");
             for(int i=0;i<Footings.Count;i++)for(int j=i+1;j<Footings.Count;j++){
                 var a=Footings[i];var b=Footings[j];if(a.Length<1||b.Length<1||a.PadOnly||b.PadOnly||a.Group!=b.Group||a.Section.Level!=b.Section.Level)continue;

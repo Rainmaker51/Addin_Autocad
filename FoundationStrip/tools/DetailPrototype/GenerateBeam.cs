@@ -11,6 +11,7 @@ public static partial class DetailPrototype
 {
     static Point3d MapBeam(Point3d p)
     {
+        if(input.Kind.StartsWith("brick"))return MapBrick(p);
         double top=input.SourceTop,bottom=top-4*input.SourceHeight,targetBottom=top-4*input.Height;
         double leanBottom=bottom-400,targetLeanBottom=targetBottom-4*input.Lean;
         double[] from={leanBottom,bottom,bottom+200,top-200,top};
@@ -32,7 +33,7 @@ public static partial class DetailPrototype
     }
     static void GenerateBeam(Database database,string run)
     {
-        if((input.Kind!="beam30"&&input.Kind!="beam22"&&input.Kind!="stair")||input.Height<150||input.Length<=0||input.Quantity<=0||input.Spacing<=0||input.Lean<=0)
+        if((input.Kind!="beam30"&&input.Kind!="beam22"&&input.Kind!="stair"&&!input.Kind.StartsWith("brick"))||input.Height<150||input.Length<=0||input.Quantity<=0||input.Spacing<=0||input.Lean<=0)
             throw new InvalidOperationException("Beam parameters outside calibrated range.");
         var report=new List<string>();
         using(var tx=database.TransactionManager.StartTransaction()){
@@ -44,18 +45,19 @@ public static partial class DetailPrototype
             foreach(ObjectId id in model){var e=(Entity)tx.GetObject(id,OpenMode.ForWrite);if(!retained.Contains(id)){e.Erase();continue;}if(!(e is Hatch))Move(e);}
             var title=(BlockReference)tx.GetObject(Resolve(database,input.TitleHandle),OpenMode.ForRead);
             foreach(ObjectId id in title.AttributeCollection){var a=(AttributeReference)tx.GetObject(id,OpenMode.ForWrite);if(a.Tag=="TCK")a.TextString=input.Code;if(a.Tag=="CD")a.TextString=input.Length.ToString("0.###",CultureInfo.InvariantCulture);if(a.Tag=="SL")a.TextString=input.Quantity.ToString("0",CultureInfo.InvariantCulture);if(a.Tag=="COS")a.TextString=BeamElevation();}
-            string originalSpacing=input.Kind=="stair"?"200":"150";
+            ApplySteelAndNote(database,tx,retained);string originalSpacing=input.Kind=="stair"?"200":"150";
             foreach(var id in retained){var e=(Entity)tx.GetObject(id,OpenMode.ForRead);var hatch=e as Hatch;if(hatch!=null){hatch.UpgradeOpen();Move(hatch);}
                 foreach(var obj in WithAttributes(e,tx)){
                     var a=obj as AttributeReference;
-                    if(a!=null){a.UpgradeOpen();if(a.Tag=="COS_CD"&&!a.HasFields)a.TextString=BeamElevation();if(a.Tag=="THEPDAI"&&a.TextString=="A"+originalSpacing)a.TextString="A"+input.Spacing.ToString("0.###",CultureInfo.InvariantCulture);}
+                    if(a!=null){a.UpgradeOpen();if(a.Tag=="COS_CD"&&!a.HasFields){if(input.Brick!=null){double original;bool isTop=a.TextString.Contains("%%p")||double.TryParse(a.TextString,NumberStyles.Float,CultureInfo.InvariantCulture,out original)&&Math.Abs(original)<.001;double level=input.TopLevel-(isTop?0:input.Brick.BeamHeight+input.Brick.Courses.Sum(c=>c.Height)+input.Brick.Lean);a.TextString=Math.Abs(level)<.001?"%%p0.00":(level/1000).ToString("0.000",CultureInfo.InvariantCulture);}else a.TextString=BeamElevation();}if(a.Tag=="THEPDAI"&&a.TextString=="A"+originalSpacing)a.TextString="A"+input.Spacing.ToString("0.###",CultureInfo.InvariantCulture);}
                     if(obj.HasFields){var f=(Field)tx.GetObject(obj.GetField(),OpenMode.ForWrite);f.SetFieldCode(f.GetFieldCode(FieldCodeFlags.AddMarkers).Replace("/"+originalSpacing,"/"+input.Spacing.ToString("0.########",CultureInfo.InvariantCulture)));}
                 }
             }
             foreach(var replacement in hatchReplacements){retained.Remove(replacement.Key);retained.Add(replacement.Value);}
+            RebuildBrickSteps(database,tx,retained);
             for(int pass=0;pass<3;pass++)foreach(var id in retained)foreach(var obj in WithAttributes((Entity)tx.GetObject(id,OpenMode.ForRead),tx))if(obj.HasFields){var f=(Field)tx.GetObject(obj.GetField(),OpenMode.ForWrite);f.SetFieldCode(f.GetFieldCode(FieldCodeFlags.AddMarkers));f.Evaluate((int)FieldEvaluationContext.Demand,database);if(f.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("Beam FIELD failed #"+obj.Handle);((Entity)obj).RecordGraphicsModified(true);if(pass==2)report.Add(obj.Handle+" value="+f.Value+" status="+f.EvaluationStatus.Status);}
-            var width=(RotatedDimension)tx.GetObject(Resolve(database,input.WidthDimension),OpenMode.ForRead);var height=(RotatedDimension)tx.GetObject(Resolve(database,input.HeightDimension),OpenMode.ForRead);
-            if(Math.Abs(width.Measurement-input.Width)>.01||Math.Abs(height.Measurement-input.Height)>.01)throw new InvalidOperationException("Beam dimensions do not match input.");
+            if(!input.Kind.StartsWith("brick")){var width=(RotatedDimension)tx.GetObject(Resolve(database,input.WidthDimension),OpenMode.ForRead);var height=(RotatedDimension)tx.GetObject(Resolve(database,input.HeightDimension),OpenMode.ForRead);
+            if(!input.Kind.StartsWith("brick")&&(Math.Abs(width.Measurement-input.Width)>.01||Math.Abs(height.Measurement-input.Height)>.01))throw new InvalidOperationException("Beam dimensions do not match input.");}
             report.Insert(0,"Beam "+input.Kind+" B="+input.Width+" H="+input.Height+" L="+input.Length+" level="+input.TopLevel+" mm; original steel tags preserved");tx.Commit();
         }
         database.SaveAs(Path.Combine(run,input.Name+".dwg"),DwgVersion.AC1032);File.WriteAllLines(Path.Combine(run,input.Name+"-fields.txt"),report,Encoding.UTF8);

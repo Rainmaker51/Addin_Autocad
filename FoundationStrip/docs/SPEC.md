@@ -1,4 +1,4 @@
-# FoundationStrip — đặc tả đã duyệt
+﻿# FoundationStrip — đặc tả đã duyệt
 
 Tên hiển thị: Móng băng. Bản đầu triển khai theo thông số người dùng nhập, ưu tiên mặt bằng kết cấu móng, mã cấu kiện và thống kê chiều dài. Chưa tính thiết kế chịu lực, chi tiết thép hoặc thể tích bê tông/lót.
 
@@ -64,3 +64,15 @@ Xuất hàng loạt chi tiết móng từ từng dòng bảng hiện tại, mỗ
 ## Điều chỉnh 0.6.0
 
 Bổ sung mẫu dầm DM B30/B22 (b=300/220), lấy H/L từ bảng, cùng cốt mặt dầm móng chung. DT b=220 có mặt trên mặc định ±0.00, giữ bệ gạch 330×140 và lót 530×100 theo mẫu gốc theo xác nhận người dùng. Dầm có H≥150; đai DM mặc định150, DT200, giữ tag/ATT/FIELD và thép dọc gốc. Cho sửa riêng cốt mặt trên bằng mm; ô trống kế thừa chung. Dầm DM dùng lót/nhô từ bảng, DT giữ bệ/lót mẫu đã xác nhận. Xuất cùng móng trong một đợt đặt CAD.
+
+## Điều chỉnh 0.7.0 đã duyệt
+
+Quản lý mặt bằng hoàn chỉnh có tên trong cùng DWG. Bộ thép lưu theo tên/nhóm và khoảng H; tự chọn bộ H700 khi H≥700, cho ghi đè riêng. Làm tròn L xuất gần nhất 10 mm, giữ số đo nguồn. Bổ sung bộ lọc, ghi chú cọc tre, bảng trái hai cột, ba họ móng gạch theo vùng mẫu đã khoanh và cấu hình từng bậc mở rộng. Đầu tag số4 phải trùng tâm chấm thép. Schema5 đọc1–4; mỗi mặt bằng sở hữu đầu ra riêng.
+
+## Bổ sung đã duyệt 0.8.0
+
+Loại dùng chung gộp tiết diện + bộ thép + mẫu chi tiết, chọn qua danh sách cùng nhóm trong bảng dưới; tab Quản lý loại giữa Thông số / Thư viện, JSON mang theo bộ thép và mẫu để chuyển bản vẽ. Mã MB-01, DM-01(22x40), DM-CT. Gom menu vẽ móng / vẽ dầm. Nhận trục block lồng có lọc layer. Giao nét dầm theo cốt: cùng cốt vào mép dầm móng, chân thang trên cao thấy qua vùng đế; lót không nhô qua biên móng lệch. Chi tiết cách dùng và giới hạn ở README 0.8.0.
+
+## Bổ sung đã duyệt 0.9.0
+
+Giữ nguyên text/font/format cọc tre gốc. DK trong tên chi tiết là nguồn FIELD thép chủ số1/2; sửa tại bảng mặt bằng và bảng xuất. Mã MB/DM theo tuyến ngang trên xuống rồi tuyến dọc trái sang phải; cùng cấu tạo + L làm tròn10mm dùng cùng mã, lệch trái/phải đối xứng cùng mã và dùng nguyên một hướng mẫu gốc khi xuất, không mirror. Tuyến/vị trí vẫn riêng; xuất một chi tiết mỗi mã, SL là số tuyến tích chọn.

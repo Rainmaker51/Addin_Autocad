@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$TemplateFile,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [double]$Width=1200,
@@ -32,7 +32,7 @@ if((Get-FileHash -LiteralPath (Join-Path $run 'sample.dwg') -Algorithm SHA256).H
 $acad=Join-Path $env:ProgramFiles 'Autodesk/AutoCAD 2021'
 $framework=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 if(-not $WorkerDirectory){foreach($name in @('Inspect','Generate','Render')){
-    $sources=@((Join-Path $PSScriptRoot ($name+'.cs')));if($name -eq 'Generate'){$sources+=(Join-Path $PSScriptRoot 'GenerateBeam.cs')}
+    $sources=@((Join-Path $PSScriptRoot ($name+'.cs')));if($name -eq 'Generate'){$sources+=(Join-Path $PSScriptRoot 'GenerateBeam.cs');$sources+=(Join-Path $PSScriptRoot 'GenerateProfiles.cs')}
     & (Join-Path $framework 'csc.exe') /nologo /target:library "/out:$run/$name.dll" "/r:$acad/acdbmgd.dll" "/r:$acad/acmgd.dll" "/r:$acad/accoremgd.dll" "/r:$framework/System.Web.Extensions.dll" @sources
     if($LASTEXITCODE -ne 0){throw "Compile failed for $name"}
 }}else{if(-not(Test-Path -LiteralPath (Join-Path $WorkerDirectory 'FoundationStrip.DetailWorker.dll'))){throw 'Missing detail worker.'}}
@@ -45,7 +45,7 @@ function Invoke-Core([string]$Drawing,[string]$Assembly,[string]$Command){
     @('_NETLOAD',('"'+$alias+'"'),$Command,'_QUIT','_Y')|Set-Content $script -Encoding Default
     $process=$null
     try{
-        $process=Start-Process -FilePath (Join-Path $acad 'accoreconsole.exe') -ArgumentList ('/i "'+$Drawing+'" /s "'+$script+'"') -WorkingDirectory $run -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run 'core.log') -RedirectStandardError (Join-Path $run 'core.err')
+        $process=Start-Process -FilePath (Join-Path $acad 'accoreconsole.exe') -ArgumentList ('/i "'+$Drawing+'" /s "'+$script+'" /isolate FoundationStripDetail "'+(Join-Path $run 'profile')+'"') -WorkingDirectory $run -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run 'core.log') -RedirectStandardError (Join-Path $run 'core.err')
         $timer=[Diagnostics.Stopwatch]::StartNew()
         while(-not $process.WaitForExit(250)){Test-Cancel;if($timer.Elapsed.TotalSeconds -gt 90){throw 'Core Console timed out.'}}
         if($null -ne $process.ExitCode -and $process.ExitCode -ne 0){throw "Core Console failed: $($process.ExitCode). Inspect $run"}
@@ -61,7 +61,7 @@ foreach($index in 0,1){
     $min=if($index -eq 0){420000}else{433000}
     $max=if($index -eq 0){433000}else{443000}
     $selected=@($inspection.entities|Where-Object {$_.bounds -and $_.bounds[0] -ge $min -and $_.bounds[2] -le $max -and $_.bounds[1] -ge 30000 -and $_.bounds[3] -le 46000})
-    $handles=@($selected.handle)+$(if($index -eq 0){@('77E0','77E9','793D')}else{@('7C13','7C1C','7C21')})
+    $handles=@($selected.handle)+$(if($index -eq 0){@('77E0','77E9','793D','7988')}else{@('7C13','7C1C','7C21','7CA5')})
     $inputs+=@{
         Name=if($index -eq 0){'Mong-can'}else{'Mong-lech'}
         Code=if($index -eq 0){'MB-CAN-THU'}else{'MB-LECH-THU'}
@@ -79,6 +79,9 @@ $beamCalibrations=@{
     'beam22-edge'=@{Title='A526';Outline='A4FC';HeightDim='A50D';WidthDim='A521';Left=403398.71181119303;Top=15186.500029457035;Height=300;Min=400000;Max=408000;Ymin=10500;Ymax=19000;LeftOverhang=0;RightOverhang=100}
     'stair'=@{Title='B30A';Outline='B3DE';HeightDim='B2F1';WidthDim='B305';Left=403559.5484208334;Top=5771.500029457035;Height=300;Min=400000;Max=408000;Ymin=500;Ymax=9000;LeftOverhang=100;RightOverhang=100}
 }
+$beamCalibrations['brick1']=@{Title='B4F9';Outline='B5E0';HeightDim='B4DF';WidthDim='B4EE';Left=418521.0649403463;Top=5722.7122270745;Height=550;Min=416700;Max=424500;Ymin=500;Ymax=9300;LeftOverhang=0;RightOverhang=0}
+$beamCalibrations['brick2']=@{Title='B835';Outline='B82E';HeightDim='B8FD';WidthDim='B8DC';Left=428452.477364905;Top=5637.14924980345;Height=380;Min=424900;Max=432700;Ymin=500;Ymax=9300;LeftOverhang=100;RightOverhang=100}
+$beamCalibrations['brick3']=@{Title='B68D';Outline='B774';HeightDim='B673';WidthDim='B682';Left=434803.1049428256;Top=8206.06274152326;Height=1270;Min=433100;Max=441000;Ymin=500;Ymax=9300;LeftOverhang=0;RightOverhang=50}
 if($DataFile){
     $templates=$inputs
     $inputs=@()
@@ -94,19 +97,19 @@ if($DataFile){
     }
     if($records.Count -eq 0){throw 'The input list is empty.'}
     foreach($record in $records){
-        if($record.Template -notin @('center','edge','beam30','beam22','stair')){throw 'Unknown calibrated template.'}
+        if($record.Template -notin @('center','edge','beam30','beam22','stair','brick1','brick2','brick3')){throw 'Unknown calibrated template.'}
         foreach($required in @('Name','Code','Width','Height')){
             if($null -eq $record.$required){throw "Missing input $required"}
         }
-        if($record.Template -in @('beam30','beam22','stair')){
-            $key=if($record.Template -eq 'stair'){'stair'}else{$record.Template+$(if($record.Side){'-edge'}else{'-center'})}
+        if($record.Template -in @('beam30','beam22','stair','brick1','brick2','brick3')){
+            $key=if($record.Template -eq 'stair' -or $record.Template -like 'brick*'){$record.Template}else{$record.Template+$(if($record.Side){'-edge'}else{'-center'})}
             $cal=$beamCalibrations[$key]
             $selected=@($inspection.entities|Where-Object {$_.bounds -and $_.bounds[0] -ge $cal.Min -and $_.bounds[2] -le $cal.Max -and $_.bounds[1] -ge $cal.Ymin -and $_.bounds[3] -le $cal.Ymax})
             if($key -eq 'stair'){$selected=@($selected|Where-Object handle -ne '5745')}
             $extra=if($key -eq 'beam30-center'){@('A44B')}elseif($key -eq 'beam22-center'){@('A792')}else{@()}
             $job=@{Kind=$record.Template;TitleHandle=$cal.Title;OutlineHandle=$cal.Outline;HeightDimension=$cal.HeightDim;WidthDimension=$cal.WidthDim;SourceTop=$cal.Top;SourceHeight=$cal.Height;BeamLeft=$cal.Left;SourceLeftOverhang=$cal.LeftOverhang;SourceRightOverhang=$cal.RightOverhang;Handles=(@($selected.handle)+$extra);Lean=100;Overhang=55;Side=0;TopLevel=0;Quantity=1;Spacing=$(if($record.Template -eq 'stair'){200}else{150})}
         }else{$templateIndex=if($record.Template -eq 'center'){0}else{1};$job=@{}+$templates[$templateIndex]}
-        foreach($key in @('Name','Code','Width','Height','Length','Edge','Root','UpperDrop','LowerDrop','Spacing','Quantity','Lean','Overhang','Side','TopLevel')){
+        foreach($key in @('Name','Code','Width','Height','Length','Edge','Root','UpperDrop','LowerDrop','Spacing','Quantity','Lean','Overhang','Side','TopLevel','Steel','MainDiameter','Brick','ShowPileNote','PileNote')){
             if($null -ne $record.$key){$job[$key]=$record.$key}
         }
         if($null -ne $record.YardToZero){$job.UpperDrop=$record.YardToZero}
@@ -142,8 +145,14 @@ foreach($input in $inputs){
     $verified=Get-Content (Join-Path $run 'inspect.json') -Raw -Encoding UTF8|ConvertFrom-Json
     $title=$verified.entities|Where-Object handle -eq $input.TitleHandle
     if(($title.attributes|Where-Object tag -eq 'TCK').text -ne $input.Code){throw 'Title did not persist.'}
+    if($null -eq $input.Kind){
+        $noteHandle=if($input.Eccentric){'7CA5'}else{'7988'}
+        $originalNote=$inspection.entities|Where-Object handle -eq $noteHandle
+        $actualNote=$verified.entities|Where-Object handle -eq $noteHandle
+        if(-not $actualNote -or $actualNote.mtextContents -cne $originalNote.mtextContents -or $actualNote.mtextStyle -cne $originalNote.mtextStyle -or [Math]::Abs($actualNote.mtextWidth-$originalNote.mtextWidth) -gt .001 -or [Math]::Abs($actualNote.mtextHeight-$originalNote.mtextHeight) -gt .001){throw 'Original pile-note text/font/format was changed.'}
+    }
     $isBeam=($null -ne $input.Kind)
-    if($isBeam){
+    if($input.Kind -like 'brick*'){$beamCos=0;$dots=@()}elseif($isBeam){
         $heightDim=$verified.entities|Where-Object handle -eq $input.HeightDimension
         $widthDim=$verified.entities|Where-Object handle -eq $input.WidthDimension
         if([Math]::Abs($heightDim.measurement-$input.Height) -gt 0.01 -or [Math]::Abs($widthDim.measurement-$input.Width) -gt 0.01){throw 'Beam B/H do not match table.'}
@@ -190,9 +199,10 @@ foreach($input in $inputs){
         if((ConvertTo-Json -InputObject $tag.dynamicProperties -Compress) -ne (ConvertTo-Json -InputObject $originalTag.dynamicProperties -Compress)){throw 'Steel-tag dynamic parameters changed.'}
         $tagChecks++
     }
-    if($tagChecks -ne $(if($isBeam){3}else{5})){throw 'Original dynamic steel tag count changed.'}
+    if($tagChecks -ne $(if($input.Kind -eq 'brick2'){2}elseif($isBeam){3}else{5})){throw 'Original dynamic steel tag count changed.'}
     $hatchChecks=0
     foreach($hatch in $verified.entities|Where-Object type -eq 'Hatch'){
+        if($input.Kind -like 'brick*'){if($hatch.hatchArea -le 0){throw 'Invalid brick hatch area'};$hatchChecks++;continue}
         $sourceHandle=if($hatch.hatchSourceHandle){$hatch.hatchSourceHandle}else{$hatch.handle}
         $original=$inspection.entities|Where-Object handle -eq $sourceHandle
         if($hatch.hatchPattern -ne $original.hatchPattern -or $hatch.hatchDefinitions -ne $original.hatchDefinitions){throw 'The source hatch pattern changed.'}
