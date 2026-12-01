@@ -1,6 +1,16 @@
-﻿# FoundationStrip 0.11.0 — Móng băng
+﻿# FoundationStrip 0.12.0 — Móng băng
 
 Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài.
+
+0.12.0: **Vẽ Móng / Vẽ Dầm → chọn loại tiết diện → Vẽ trên preview hoặc Chọn điểm CAD**. Danh sách lọc theo nhóm, tìm tên/kích thước, ưu tiên loại vừa dùng và xem hình tiết diện. Loại được ghi nhớ theo từng nhóm trong mặt bằng; chọn loại không tự sửa cấu kiện đã vẽ. Móng đơn lưu thêm L đặt mới, các loại có nhô lót đầu/cuối mặc định. File loại JSON cũ vẫn đọc được.
+
+**Thông số** chỉ hiện nhóm của cấu kiện đang chọn hoặc nhóm chuẩn bị vẽ; phía trên là loại, tóm tắt, cao độ, phía lệch/lót và vị trí. Tiết diện/lót, đầu cuối và hình học được thu gọn. Đổi loại cho cấu kiện giữ tuyến, hướng lệch, cao độ và chiều dài hiện tại; móng đơn chỉ lấy L loại khi đặt mới. Sửa riêng hiện trạng thái Đã chỉnh riêng. Đổi tên/tạo/sửa/nhân bản, lọc nhóm và nhập/xuất loại nằm ở **Quản lý loại**; sửa định nghĩa không tự cập nhật kích thước cấu kiện cũ. Cập nhật cùng loại là thao tác riêng, có danh sách chịu tác động. Các thuộc tính không chỉnh khi sửa nhiều dầm được giữ nguyên.
+
+Mặt bằng đã lưu nằm ở thanh trên cùng: chọn tên → Quản lý mặt bằng → Mở/Lưu cập nhật/Đổi tên/Xóa. **Bố trí tự động** và **Thể hiện** nằm trên thanh preview. Tab **Tài nguyên CAD** chứa liên kết layer/text/dim; kho mẫu chi tiết kết cấu vẫn độc lập với QA. Bảng dưới mặc định bảy cột; **Thông số mở rộng** mở lại các cột chỉnh hàng loạt.
+
+Lót dầm riêng/chân thang giữ đúng phạm vi dầm và nhô riêng, không nối tới mép xa đế móng. Nét lót móng băng bị cắt dưới dầm có cao độ bằng hoặc cao hơn. Bổ sung **nét tim giữa dầm**, bật/tắt ở Thể hiện, trên cả preview và CAD. Giữ trạng thái viewport/ẩn/khóa/đóng băng của layer cùng tên ở DWG đích; không chặn vì các trạng thái đó. Khác IsPlottable, màu, kiểu nét, độ dày hoặc cấu tạo block vẫn báo và chặn để không đổi bản in/ghi đè tài nguyên.
+
+Kiểm thử và giới hạn của 0.12.0 được ghi trong manifest/validation của build; các kết quả 0.11.0 bên dưới là lịch sử.
 
 0.11.0: bảng xuất gộp một dòng mỗi mã, thêm SL; chọn một mã sẽ xuất đủ số tuyến trong nhóm. **Chọn tất cả hợp lệ** kiểm tra trạng thái dữ liệu, không so chuỗi thông báo. DK tự hiển thị theo mẫu; nhập số để chỉnh riêng, xóa ô để trở lại tự động. Ưu tiên DK nhập riêng → bộ thép chọn riêng → DK mẫu. Không có nút bật DK tự động. **Thông số riêng** mở hộp chỉnh cao độ/bước theo mã; bảng chỉ giữ cột Theo chung/Đã chỉnh.
 

@@ -83,6 +83,7 @@ namespace FoundationStrip
             if(Model.ShowSlope)foreach(var l in slopes)Line(dc,l.Item1,l.Item2,new Pen((Brush)TryFindResource("ToolBorder")??Brushes.Gray,0.7));
             foreach(var f in Model.Footings){
                 var middle=(f.A+f.B)*0.5;
+                if(Model.ShowBeamCenter&&f.BeamOnly){var centrePen=Pen("ToolMuted",0.8);centrePen.DashStyle=DashStyles.DashDot;Line(dc,f.A,f.B,centrePen);}
                 if(Selected.Contains(f.Id)){Poly(dc,f.Outline(f.PadOnly?"base":"beam"),chosen,new SolidColorBrush(Color.FromArgb(40,148,185,255)));foreach(var end in new[]{f.A,f.B})dc.DrawRectangle(Brushes.Gold,null,new Rect(Screen(end)-new Vector(4,4),new Size(8,8)));}
                 if(Model.ShowLabel){var p=Screen(middle+f.Offset(f.LabelOffset));Text(dc,f.DisplayLabel,p,Selected.Contains(f.Id)?Brushes.Gold:accent.Brush);}
                 if(Model.ShowDim){var offset=f.Offset(f.DimOffset);Line(dc,f.A+offset,f.B+offset,muted);Line(dc,f.A,f.A+offset,muted);Line(dc,f.B,f.B+offset,muted);Text(dc,f.Length.ToString("0.##")+" mm",Screen(middle+offset),muted.Brush,11);}

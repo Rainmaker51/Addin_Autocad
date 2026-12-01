@@ -36,6 +36,9 @@ namespace StructuralDetails.Native
         {
             if(depth>5)return obj.GetType().Name;var result=new StringBuilder(obj.GetType().Name);
             foreach(var property in obj.GetType().GetProperties(BindingFlags.Public|BindingFlags.Instance).Where(p=>p.CanRead&&p.GetIndexParameters().Length==0&&!skip.Contains(p.Name)).OrderBy(p=>p.Name,StringComparer.Ordinal)){
+                // These are destination drawing/viewport states, not the layer's visual definition.
+                // Ignore cloning retains them without renaming or overwriting the existing layer.
+                if(obj is LayerTableRecord&&new[]{"IsOff","IsFrozen","IsLocked","ViewportVisibilityDefault","IsHidden","IsReconciled"}.Contains(property.Name))continue;
                 // Aligned text Position is a regenerated glyph-cache value; the
                 // definition is anchored by AlignmentPoint, not that derived value.
                 if(property.Name=="Position"&&obj is DBText aligned&&(aligned.HorizontalMode!=TextHorizontalMode.TextLeft||aligned.VerticalMode!=TextVerticalMode.TextBase))continue;

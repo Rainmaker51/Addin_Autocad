@@ -6,7 +6,7 @@ Trong bảng Móng băng, chọn **Xuất chi tiết**. Nguồn là bảng hiệ
 
 Bảng gộp theo mã, SL là số tuyến thành viên; thông số riêng áp dụng cho cả nhóm. DK tự điền từ mẫu, có thể nhập riêng; xóa ô để tự động lại. Cột SL chỉ đọc. Nút Chọn tất cả hợp lệ chọn theo trạng thái hợp lệ thực tế. Bốn thông số riêng được chuyển vào hộp **Thông số riêng**, để trống dùng giá trị chung.
 
-Tài nguyên mẫu giữ nguyên tên gốc trong bản chụp và khi chèn. Xung đột định nghĩa cùng tên bị chặn, không tự đổi tên hoặc ghi đè công trình. Hộp báo rõ tên tài nguyên cần đồng nhất. Các đợt xuất cũ giữ nguyên cho tới khi người dùng chủ động xóa/xuất lại.
+Tài nguyên mẫu giữ nguyên tên gốc trong bản chụp và khi chèn. Trạng thái layer ở DWG đích (viewport mặc định, bật/tắt, đóng băng, khóa) được giữ nguyên và không gây xung đột. Khác định nghĩa ảnh hưởng hình/bản in như IsPlottable, màu, kiểu nét hoặc cấu tạo block vẫn bị chặn; không tự đổi tên hoặc ghi đè công trình. Hộp báo rõ tên tài nguyên cần đồng nhất. Các đợt xuất cũ giữ nguyên cho tới khi người dùng chủ động xóa/xuất lại.
 
 Mỗi batch chụp riêng các DWG mẫu và kiểm tra hash của bytes thực dùng; Core không mở/sửa gói mẫu đã xuất làm bản vẽ làm việc. Worker dùng recipe/knot của mẫu; dải H cao/thấp không lấy lẫn nhau. B/H/L, DK, bộ thép và cao độ lấy từ bảng xuất. Mẫu lệch giữ hướng nguồn. Tham khảo [quản lý mẫu](../../StructuralDetails/README.md) để thêm mẫu mà không sửa mã chương trình.
 

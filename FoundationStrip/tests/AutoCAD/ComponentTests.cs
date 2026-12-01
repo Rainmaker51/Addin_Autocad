@@ -20,6 +20,7 @@ internal static class ComponentTests
             using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
                 var saved=Cad.Load(db,tx);Cad.VerifyExisting(db,tx,saved);var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var entities=ms.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).ToList();
                 if(saved.Schema!=7||saved.Footings.Count!=4||entities.OfType<Table>().Count()!=4||entities.OfType<AlignedDimension>().Count()!=5)throw new Exception("Four component tables or pad two dimensions missing");
+                var centerLines=entities.OfType<Line>().Where(l=>new[]{"CENTER","FOUNDATION_STRIP_CENTER"}.Contains(((LinetypeTableRecord)tx.GetObject(l.LinetypeId,OpenMode.ForRead)).Name)).ToList();if(centerLines.Count!=2||centerLines.Any(l=>Math.Abs(l.StartPoint.Y-l.EndPoint.Y)>.01))throw new Exception("Independent beam/stair centre lines missing or not axial");
                 var rails=entities.OfType<Line>().Where(l=>Math.Abs(l.StartPoint.Y-l.EndPoint.Y)<0.01&&Math.Abs(Math.Abs(l.StartPoint.Y)-110)<0.01).ToList();if(rails.Count!=4||rails.Any(l=>Math.Max(l.StartPoint.X,l.EndPoint.X)>2350.01&&Math.Min(l.StartPoint.X,l.EndPoint.X)<2649.99))throw new Exception("Native DM rails remain beneath footing");
                 if(saved.Footings.Single(f=>f.Group=="beam").Length!=5000||saved.Footings.Single(f=>f.Group=="stair").Section.Lean!=100||saved.Footings.Single(f=>f.Group=="pad").Width!=1000)throw new Exception("Component parameters/length lost");
             }

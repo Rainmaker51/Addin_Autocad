@@ -12,6 +12,14 @@ namespace FoundationStrip
     internal static class Cad
     {
         const string Key="FOUNDATION_STRIP_V1";
+        static ObjectId BeamCenterLinetype(Database db,Transaction tx)
+        {
+            var table=(LinetypeTable)tx.GetObject(db.LinetypeTableId,OpenMode.ForRead);
+            if(table.Has("CENTER"))return table["CENTER"];
+            const string name="FOUNDATION_STRIP_CENTER";if(table.Has(name))return table[name];
+            table.UpgradeOpen();var line=new LinetypeTableRecord{Name=name,AsciiDescription="FoundationStrip beam centre line",PatternLength=185,NumDashes=4};
+            line.SetDashLengthAt(0,120);line.SetDashLengthAt(1,-30);line.SetDashLengthAt(2,5);line.SetDashLengthAt(3,-30);var id=table.Add(line);tx.AddNewlyCreatedDBObject(line,true);return id;
+        }
         internal static Project Load(Database db,Transaction tx)
         {
             var nod=(DBDictionary)tx.GetObject(db.NamedObjectsDictionaryId,OpenMode.ForRead);if(!nod.Contains(Key))return new Project{SharedNaming=true};
@@ -114,6 +122,7 @@ namespace FoundationStrip
             foreach(string role in new[]{"lean","base","beam"}){if(role=="lean"&&!draft.ShowLean)continue;foreach(var line in Shapes.DrawingLines(draft.Footings,role,draft.DetailSettings))put(new Line(point(line.Item1),point(line.Item2)),role,null);}
             if(draft.ShowSlope)foreach(var slope in Shapes.SlopeNetwork(draft.Footings,draft.DetailSettings))put(new Line(point(slope.Item1),point(slope.Item2)),"slope",null);
             foreach(var f in draft.Footings){
+                if(draft.ShowBeamCenter&&f.BeamOnly){var center=new Line(point(f.A),point(f.B));put(center,"beam",f.Id);center.LinetypeId=BeamCenterLinetype(db,tx);}
                 if(draft.ShowLabel){var text=new DBText{Position=point((f.A+f.B)*0.5+f.Offset(f.LabelOffset)),TextString=f.DisplayLabel,Height=2.5*draft.Scale};put(text,"annotation",f.Id);text.TextStyleId=assets.Ids["text"];}
                 if(draft.ShowDim){var dim=new AlignedDimension(point(f.A),point(f.B),point((f.A+f.B)*0.5+f.Offset(f.DimOffset)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.DimensionStyle=assets.Ids["dimstyle"];dim.RecomputeDimensionBlock(true);}
                 if(draft.ShowDim&&f.PadOnly){var c=(f.A+f.B)*0.5;var dim=new AlignedDimension(point(c-f.N*f.Width/2),point(c+f.N*f.Width/2),point(c+f.Direction*(f.Length/2+400)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.RecomputeDimensionBlock(true);}

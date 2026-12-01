@@ -27,6 +27,9 @@ namespace FoundationStrip
         internal static V[] JoinedOutline(Footing f,IEnumerable<Footing> all,string role)
         {
             var polygon=f.Outline(role);
+            // Independent beam bedding stays under its own footprint. Joining it to the
+            // footing's base/lean envelope creates protrusions on the far side.
+            if(f.BeamOnly&&role=="lean")return polygon;
             if(f.PadOnly)return polygon;
             foreach(bool start in new[]{true,false}){
                 var endpoint=start?f.A:f.B;var outward=f.Direction*(start?-1:1);
@@ -62,7 +65,7 @@ namespace FoundationStrip
         {
             var all=source.ToList();var foundations=all.Where(f=>!f.BeamOnly).ToList();var result=new List<Tuple<V,V>>();
             Action<V[]> edges=p=>{for(int i=0;i<p.Length;i++)result.Add(Tuple.Create(p[i],p[(i+1)%p.Length]));};
-            foreach(var level in foundations.GroupBy(f=>Top(f,settings)))foreach(var p in Union(level,role))for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],role=="lean"?new List<V[]>():all.Where(b=>b.BeamOnly&&Top(b,settings)>=level.Key-0.01).Select(b=>b.Outline("beam")).ToList()));
+            foreach(var level in foundations.GroupBy(f=>Top(f,settings)))foreach(var p in Union(level,role))for(int i=0;i<p.Length;i++)result.AddRange(Outside(p[i],p[(i+1)%p.Length],all.Where(b=>b.BeamOnly&&Top(b,settings)>=level.Key-0.01).Select(b=>b.Outline("beam")).ToList()));
             if(role=="base"){foreach(var f in foundations.Where(f=>f.Brick!=null))foreach(var c in f.Brick.Courses.Take(f.Brick.Courses.Count-1)){var a=f.A;var b=f.B;double left=f.Section.Side==0?c.Width/2:f.Section.Side==1?c.Width-f.Section.Beam/2:f.Section.Beam/2;double right=c.Width-left;result.Add(Tuple.Create(a+f.N*left,b+f.N*left));result.Add(Tuple.Create(a-f.N*right,b-f.N*right));}return result;}
             // Keep actual member footprints; separate union rings include courtyard holes and
             // treating each ring as filled would incorrectly hide beams in the open interior.

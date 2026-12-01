@@ -57,9 +57,11 @@ namespace FoundationStrip
         [ScriptIgnore] public string GroupName=>Brick!=null?"Móng gạch":PadOnly?"Móng đơn":Stair?"Dầm chân thang":BeamOnly?"Dầm riêng":"Móng băng";
         public List<string> HostFootingIds {get;set;}=new List<string>();
         public string DesignTypeId {get;set;} public string TypeSectionSignature {get;set;} public string TypeBrickSignature {get;set;} public string TypeTemplate {get;set;} public string TypeSteelId {get;set;} public string TypeTallSteelId {get;set;}
-        [ScriptIgnore] public bool TypeModified=>!string.IsNullOrEmpty(DesignTypeId)&&(TypeSectionSignature!=DesignType.Signature(Section)||(Brick!=null&&TypeBrickSignature!=DesignType.BrickSignature(Brick)));
+        public double? TypePadLength {get;set;}
+        [ScriptIgnore] public bool TypeModified=>!string.IsNullOrEmpty(DesignTypeId)&&(TypeSectionSignature!=DesignType.Signature(Section)||(Brick!=null&&TypeBrickSignature!=DesignType.BrickSignature(Brick))||(PadOnly&&TypePadLength.HasValue&&Math.Abs(Length-TypePadLength.Value)>.01));
         [ScriptIgnore] public string MainDiameterDisplay {get;set;}
         [ScriptIgnore] public string TypeDisplay=>Type+(TypeModified?" · đã chỉnh riêng":"");
+        [ScriptIgnore] public string TypeState=>TypeModified?"Đã chỉnh riêng":"Theo loại";
         [ScriptIgnore] public string DisplayLabel=>BeamOnly?Code+"("+(Section.Beam/10).ToString("0.#",CultureInfo.InvariantCulture)+"x"+(Section.Height/10).ToString("0.#",CultureInfo.InvariantCulture)+")":Code+" · "+Type;
         public string Code {get;set;}
         public V A {get;set;} public V B {get;set;}
@@ -126,6 +128,7 @@ namespace FoundationStrip
         public List<Footing> Footings {get;set;}=new List<Footing>();
         public List<Section> Types {get;set;}=new List<Section>();
         public List<DesignType> DesignTypes {get;set;}=new List<DesignType>();
+        public Dictionary<string,string> DrawTypeIds {get;set;}=new Dictionary<string,string>();
         public List<BackgroundLine> Background {get;set;}=new List<BackgroundLine>();
         public AxisPlan Grid {get;set;}
         public Dictionary<string,Binding> Bindings {get;set;}=new Dictionary<string,Binding>();
@@ -135,6 +138,7 @@ namespace FoundationStrip
         public double Scale {get;set;}=50;
         public bool ShowDim {get;set;}=true; public bool ShowLabel {get;set;}=true; public bool ShowLean {get;set;}=true; public bool ShowSlope {get;set;}=true;
         public bool ShowTable {get;set;}=true;
+        public bool ShowBeamCenter {get;set;}=true;
         public bool ShowAxes {get;set;}=true; public bool ShowAxisDimensions {get;set;}=true;
         public void Number(Footing f){if(string.IsNullOrEmpty(f.Code)){do{f.Code=f.Brick!=null?"MG-"+(NextBrickNumber++).ToString("00"):f.PadOnly?"MD-"+(NextPadNumber++).ToString("00"):f.Stair?(NextStairNumber++==1?"DM-CT":"DM-CT-"+(NextStairNumber-1).ToString("00")):f.BeamOnly?"DM-"+(NextBeamNumber++).ToString("00"):"MB-"+(NextNumber++).ToString("00");}while(Footings.Any(x=>x!=f&&x.Code==f.Code));}}
         public void Normalize()

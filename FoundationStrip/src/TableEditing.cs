@@ -21,6 +21,7 @@ namespace FoundationStrip
             AddTableColumn("Vị trí dầm","SideName","side",new[]{"Cân","Lệch trái","Lệch phải"});AddTableColumn("Dạng đế","BaseShapeName","shape",new[]{"Vát","Chữ nhật"});
             AddTableColumn("B đế (mm)","Width","width");AddTableColumn("B dầm (mm)","Section.Beam","beam");AddTableColumn("H dầm / dày móng (mm)","Section.Height","height");AddTableColumn("Ø chủ / DK (mm)","MainDiameterDisplay","diameter");AddTableColumn("L (m) · tự tính","LengthM","length",null,true);
             AddTableColumn("Cao độ (mm)","Section.Level","level");AddTableColumn("Dày mép (mm)","Section.Edge","edge");AddTableColumn("Dày chân (mm)","Section.Root","root");AddTableColumn("Dày lót (mm)","Section.Lean","lean");AddTableColumn("Nhô lót (mm)","Section.Overhang","overhang");AddTableColumn("Ghi chú","Note","note");
+            AddTableColumn("Tiết diện (mm)","BeamSize","beamSize",null,true);AddTableColumn("Trạng thái","TypeState","state",null,true);SetExtendedColumns(false);
             List.BeginningEdit+=(s,e)=>{if(loading||e.Column.IsReadOnly){e.Cancel=true;return;}if(timer.IsEnabled){try{Flush();}catch(Exception ex){Status.Text=ex.Message;}e.Cancel=true;}};
             List.CellEditEnding+=(s,e)=>{
                 if(loading||e.EditAction!=DataGridEditAction.Commit)return;

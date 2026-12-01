@@ -13,6 +13,7 @@ namespace FoundationStrip
         readonly Dictionary<string,ComboBox> componentSides=new Dictionary<string,ComboBox>();
         readonly Dictionary<string,Expander> componentGroups=new Dictionary<string,Expander>();
         bool componentEdited;
+        readonly HashSet<string> componentTouched=new HashSet<string>();
         readonly ComboBox extendEnd=new ComboBox{ItemsSource=new[]{"Đầu A","Cuối B","Bên trái","Bên phải","Phía dưới","Phía trên"},SelectedIndex=2};
         readonly ComboBox extendDirection=new ComboBox{ItemsSource=new[]{"Theo tuyến hiện tại","Theo X","Theo Y"},SelectedIndex=0};
         readonly TextBox extendAmount=new TextBox{Text="500"};
@@ -20,19 +21,16 @@ namespace FoundationStrip
         {
             foreach(var kind in new[]{"beam","pad","stair"}){
                 string title=kind=="beam"?"Dầm riêng":kind=="pad"?"Móng đơn":"Dầm chân thang";var body=new StackPanel();var cells=new AdaptiveFields();body.Children.Add(cells);
-                Action<string,string,string> field=(key,label,value)=>{var stack=new StackPanel();stack.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,6,0,2)});var input=new TextBox{Text=value,ToolTip=label};componentFields[kind+"."+key]=input;stack.Children.Add(input);cells.Add(stack);input.TextChanged+=(s,e)=>{if(!loading)componentEdited=true;};};
+                Action<string,string,string> field=(key,label,value)=>{var stack=new StackPanel();stack.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,6,0,2)});var input=new TextBox{Text=value,ToolTip=label,IsReadOnly=key=="name"};componentFields[kind+"."+key]=input;stack.Children.Add(input);cells.Add(stack);input.TextChanged+=(s,e)=>{if(!loading){componentEdited=true;componentTouched.Add(kind+"."+key);}};};
                 field("name","Tên loại",kind=="beam"?"D1":kind=="pad"?"MD1":"DT1");
                 field("b",kind=="pad"?"B rộng móng (mm)":"B dầm (mm)",kind=="pad"?"1000":"220");field("h",kind=="pad"?"Dày móng (mm)":"H dầm (mm)","300");field("level","Cao độ đỉnh (mm)","0");
                 field("lean","Dày bê tông lót (mm)","100");field("overhang","Lót nhô cạnh (mm)",kind=="pad"?"100":"55");
                 field("end","Lót nhô đầu/cuối (mm)",kind=="pad"?"100":"55");
                 if(kind=="pad"){field("length","L dài móng (mm)","1000");field("angle","Góc đặt móng (độ)","0");}
-                else{var combo=new ComboBox{ItemsSource=new[]{"Giữa · lót hai bên","Biên · lót bên trái","Biên · lót bên phải"},SelectedIndex=0};componentSides[kind]=combo;cells.Add("Vị trí / phía có lót (theo A → B)",combo);combo.SelectionChanged+=(s,e)=>{if(!loading)componentEdited=true;};}
-                Button(body,"Lưu bộ thông số tạo mới",()=>CommitComponentPresets());
-                Button(body,"Nạp từ cấu kiện đang chọn",()=>LoadComponentSelection(kind));
+                else{var combo=new ComboBox{ItemsSource=new[]{"Giữa · lót hai bên","Biên · lót bên trái","Biên · lót bên phải"},SelectedIndex=0};componentSides[kind]=combo;cells.Add("Vị trí / phía có lót (theo A → B)",combo);combo.SelectionChanged+=(s,e)=>{if(!loading){componentEdited=true;componentTouched.Add(kind+".side");}};}
                 Button(body,"Áp dụng thông số cho cấu kiện chọn",()=>ApplyComponentSelection(kind));
-                Button(body,kind=="pad"?"Đặt móng đơn trên preview":"Vẽ "+title.ToLowerInvariant()+" trên preview",()=>StartComponent(kind),true);
-                Button(body,kind=="pad"?"Đặt tâm móng đơn trong CAD":"Chọn hai điểm trong CAD",()=>Request(kind=="pad"?"pad-point":kind=="beam"?"beam-points":"stair-points"));
-                var group=new Expander{Header=title+" · thông số riêng",Content=body};componentGroups[kind]=group;form.Children.Add(group);
+                Button(body,"Lưu thành loại mới",()=>EditDesignType(NewDesignType(kind),true));
+                var group=new Expander{Header=title+" · tinh chỉnh tiết diện / lót",Content=body};componentGroups[kind]=group;form.Children.Add(group);
             }
             var exact=new StackPanel();exact.Children.Add(new TextBlock{Text="Chọn một móng/dầm. Số dương kéo dài, số âm rút ngắn; giữ đầu còn lại.",TextWrapping=TextWrapping.Wrap});exact.Children.Add(new TextBlock{Text="Đầu cần thay đổi"});exact.Children.Add(extendEnd);exact.Children.Add(new TextBlock{Text="Phương thay đổi"});exact.Children.Add(extendDirection);exact.Children.Add(new TextBlock{Text="Khoảng thêm/bớt hoặc tổng L (mm)"});exact.Children.Add(extendAmount);
             Button(exact,"Kéo dài / rút ngắn theo số nhập",()=>ExtendSelected(false));Button(exact,"Đặt tổng chiều dài theo tuyến",()=>ExtendSelected(true));form.Children.Add(new Expander{Header="Kéo dài / rút ngắn chính xác",Content=exact});
@@ -50,7 +48,9 @@ namespace FoundationStrip
         internal void CommitComponentPresets()
         {
             if(!componentEdited||componentFields.Count==0)return;var beam=ReadComponentPreset("beam");var pad=ReadComponentPreset("pad");var stair=ReadComponentPreset("stair");
-            if(!Change(()=>{Draft.BeamPreset=beam;Draft.PadPreset=pad;Draft.StairPreset=stair;Draft.BeamLeanEnd=ComponentNumber("beam","end");Draft.StairLeanEnd=ComponentNumber("stair","end");Draft.PadLeanEnd=ComponentNumber("pad","end");Draft.PadLength=ComponentNumber("pad","length");Draft.PadAngle=ComponentNumber("pad","angle");},false))throw new InvalidOperationException(Status.Text);componentEdited=false;
+            var text=componentFields.ToDictionary(p=>p.Key,p=>p.Value.Text);var sides=componentSides.ToDictionary(p=>p.Key,p=>p.Value.SelectedIndex);var touched=componentTouched.ToList();
+            if(!Change(()=>{Draft.BeamPreset=beam;Draft.PadPreset=pad;Draft.StairPreset=stair;Draft.BeamLeanEnd=ComponentNumber("beam","end");Draft.StairLeanEnd=ComponentNumber("stair","end");Draft.PadLeanEnd=ComponentNumber("pad","end");Draft.PadLength=ComponentNumber("pad","length");Draft.PadAngle=ComponentNumber("pad","angle");},false))throw new InvalidOperationException(Status.Text);
+            bool prior=loading;loading=true;foreach(var p in text)componentFields[p.Key].Text=p.Value;foreach(var p in sides)componentSides[p.Key].SelectedIndex=p.Value;loading=prior;componentEdited=false;componentTouched.Clear();foreach(var key in touched)componentTouched.Add(key);
         }
         void WriteComponent(string kind,Section section,double end,double length=1000,double angle=0)
         {
@@ -59,11 +59,21 @@ namespace FoundationStrip
         }
         void LoadComponentPresets(){if(componentFields.Count==0)return;WriteComponent("beam",Draft.BeamPreset,Draft.BeamLeanEnd);WriteComponent("pad",Draft.PadPreset,Draft.PadLeanEnd,Draft.PadLength,Draft.PadAngle);WriteComponent("stair",Draft.StairPreset,Draft.StairLeanEnd);componentEdited=false;}
         void LoadComponentSelection(string kind){var f=One();if(f.Group!=kind)throw new InvalidOperationException("Chọn đúng loại cấu kiện "+kind+".");WriteComponent(kind,f.Section,f.LeanStart,f.Length,Math.Atan2(f.Direction.Y,f.Direction.X)*180/Math.PI);componentEdited=true;}
-        void ApplyComponentSelection(string kind){var section=ReadComponentPreset(kind);var selected=Selected().Where(f=>f.Group==kind).ToList();if(selected.Count==0)throw new InvalidOperationException("Chọn ít nhất một cấu kiện đúng nhóm.");Change(()=>{foreach(var f in selected){f.Section=section.Copy();f.LeanStart=f.LeanEnd=ComponentNumber(kind,"end");if(f.PadOnly){var center=(f.A+f.B)*0.5;double angle=ComponentNumber(kind,"angle")*Math.PI/180;var d=new V(Math.Cos(angle),Math.Sin(angle))*(ComponentNumber(kind,"length")/2);f.A=center-d;f.B=center+d;}}});}
+        void ApplyComponentSelection(string kind)
+        {
+            var section=ReadComponentPreset(kind);var selected=Selected().Where(f=>f.Group==kind).ToList();if(selected.Count==0)throw new InvalidOperationException("Chọn ít nhất một cấu kiện đúng nhóm.");var touched=new HashSet<string>(componentTouched.Where(k=>k.StartsWith(kind+".")).Select(k=>k.Substring(kind.Length+1)));
+            Change(()=>{foreach(var f in selected){
+                if(touched.Contains("b")){f.Section.Width=section.Width;f.Section.Beam=section.Beam;}
+                if(touched.Contains("h")){f.Section.Height=section.Height;f.Section.Edge=f.Section.Root=f.PadOnly?section.Height:Math.Min(f.Section.Edge,section.Height);}
+                if(touched.Contains("level"))f.Section.Level=section.Level;if(touched.Contains("lean"))f.Section.Lean=section.Lean;if(touched.Contains("overhang"))f.Section.Overhang=section.Overhang;if(touched.Contains("side"))f.Section.Side=section.Side;
+                if(touched.Contains("end"))f.LeanStart=f.LeanEnd=ComponentNumber(kind,"end");
+                if(f.PadOnly&&(touched.Contains("length")||touched.Contains("angle"))){var center=(f.A+f.B)*0.5;double angle=touched.Contains("angle")?ComponentNumber(kind,"angle")*Math.PI/180:Math.Atan2(f.Direction.Y,f.Direction.X);var d=new V(Math.Cos(angle),Math.Sin(angle))*((touched.Contains("length")?ComponentNumber(kind,"length"):f.Length)/2);f.A=center-d;f.B=center+d;}
+            }});componentTouched.Clear();
+        }
         internal void StartComponent(string kind){CommitComponentPresets();componentGroups[kind].IsExpanded=true;Preview.Mode=kind=="pad"?"place-pad":kind=="stair"?"draw-stair":"draw-beam";Preview.InvalidateVisual();}
         internal Footing CreateComponent(V a,V b,string kind)
         {
-            var s=ReadComponentPreset(kind);return new Footing{A=a,B=b,BeamOnly=kind!="pad",PadOnly=kind=="pad",Stair=kind=="stair",Section=s,LeanStart=ComponentNumber(kind,"end"),LeanEnd=ComponentNumber(kind,"end"),LabelOffset=new V(0,s.Width/2+200),DimOffset=new V(0,s.Width/2+500)};
+            var s=ReadComponentPreset(kind);var f=new Footing{A=a,B=b,BeamOnly=kind!="pad",PadOnly=kind=="pad",Stair=kind=="stair",Section=s,LeanStart=ComponentNumber(kind,"end"),LeanEnd=ComponentNumber(kind,"end"),LabelOffset=new V(0,s.Width/2+200),DimOffset=new V(0,s.Width/2+500)};AttachDrawType(f);return f;
         }
         internal void AddComponent(V a,V b,string kind){Flush();Change(()=>{var f=CreateComponent(a,b,kind);Draft.Number(f);Draft.Footings.Add(f);});}
         internal void AddPad(V center){Flush();double a=ComponentNumber("pad","angle")*Math.PI/180;var d=new V(Math.Cos(a),Math.Sin(a))*(ComponentNumber("pad","length")/2);AddComponent(center-d,center+d,"pad");}

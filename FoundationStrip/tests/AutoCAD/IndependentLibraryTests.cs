@@ -9,6 +9,15 @@ internal static class IndependentLibraryTests
 {
     internal static void Run(string root,List<string> passes)
     {
+        using(var source=new Database(true,true))using(var target=new Database(true,true)){
+            ObjectId layerId;
+            using(var tx=source.TransactionManager.StartTransaction()){var table=(LayerTable)tx.GetObject(source.LayerTableId,OpenMode.ForWrite);var layer=new LayerTableRecord{Name="QA_KH_Ko In",IsPlottable=false,ViewportVisibilityDefault=false};layerId=table.Add(layer);tx.AddNewlyCreatedDBObject(layer,true);var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForWrite);var entity=new Line(Point3d.Origin,new Point3d(1000,0,0)){LayerId=layerId};model.AppendEntity(entity);tx.AddNewlyCreatedDBObject(entity,true);tx.Commit();}
+            using(var tx=target.TransactionManager.StartTransaction()){var table=(LayerTable)tx.GetObject(target.LayerTableId,OpenMode.ForWrite);var layer=new LayerTableRecord{Name="QA_KH_Ko In",IsPlottable=false,ViewportVisibilityDefault=true,IsOff=true,IsLocked=true};table.Add(layer);tx.AddNewlyCreatedDBObject(layer,true);tx.Commit();}
+            using(var read=source.TransactionManager.StartOpenCloseTransaction())StructuralDetails.Native.ResourceNames.Verify(source,read,target);
+            using(var tx=target.TransactionManager.StartTransaction()){var table=(LayerTable)tx.GetObject(target.LayerTableId,OpenMode.ForRead);var layer=(LayerTableRecord)tx.GetObject(table["QA_KH_Ko In"],OpenMode.ForWrite);if(!layer.ViewportVisibilityDefault||!layer.IsOff||!layer.IsLocked)throw new Exception("Layer state overwritten during resource check");layer.IsPlottable=true;tx.Commit();}
+            bool rejected=false;try{using(var read=source.TransactionManager.StartOpenCloseTransaction())StructuralDetails.Native.ResourceNames.Verify(source,read,target);}catch(InvalidOperationException e){rejected=e.Message.Contains("IsPlottable");}if(!rejected)throw new Exception("Plot-affecting mismatch was not reported");
+            passes.Add("PASS original layer names: viewport/off/lock states retained without conflict; plot differences still rejected explicitly");
+        }
         string json=Path.Combine(root,"library-jobs.json");if(!File.Exists(json))return;
         var jobs=Codec.Read<List<DetailJob>>(File.ReadAllText(json));string output=Path.Combine(root,"library-inserted.dwg");
         using(var db=new Database(true,true)){
