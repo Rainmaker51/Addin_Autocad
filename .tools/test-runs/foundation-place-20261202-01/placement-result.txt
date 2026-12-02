@@ -1,0 +1,1 @@
+PASS existing placement applies a nonzero origin to a large-coordinate plan; geometry and label both move, block identity retained

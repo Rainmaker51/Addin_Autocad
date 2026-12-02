@@ -1,0 +1,7 @@
+feat(foundation-strip): add 0.14 workflows and placement issue handoff
+
+Add shared plan blocks, grouped merge/split actions, center grips, brick-side flip, lean junction fixes, and six calibrated isolated-footing prototypes with StructuralDetails 0.2.0.
+
+Record the unresolved placement/apply failure and reported lost drawing, read-only recovery findings, and the preserved 18-member snapshot location. Include synthetic placement regression and read-only recovery survey tools; no placement fix or live DWG recovery is claimed.
+
+Validation: released 0.14 passed 186 domain checks, 38 native workflows and WPF; diagnostic build and synthetic placement probe pass. Recovery data and CAD profiles stay outside Git. No push performed.
