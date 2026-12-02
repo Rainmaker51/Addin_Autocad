@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -118,7 +118,7 @@ namespace FoundationStrip
                     }
                     if(action=="pick"){
                         var picked=doc.Editor.GetEntity("\nChọn hình móng đã tạo: ");if(picked.Status!=PromptStatus.OK)return;
-                        if(!panel.Draft.Outputs.Any(o=>o.Handle==picked.ObjectId.Handle.ToString()))throw new InvalidOperationException("Chọn đối tượng do Móng băng tạo trong DWG này.");
+                        if(panel.Draft.GeometryReference!=picked.ObjectId.Handle.ToString()&&!panel.Draft.Outputs.Any(o=>o.Handle==picked.ObjectId.Handle.ToString()))throw new InvalidOperationException("Chọn đối tượng do Móng băng tạo trong DWG này.");
                         var point=picked.PickedPoint.TransformBy(doc.Editor.CurrentUserCoordinateSystem);var p=new V(point.X-panel.Draft.Origin.X,point.Y-panel.Draft.Origin.Y);
                         var f=panel.Draft.Footings.OrderBy(x=>V.Distance(p,x.A,x.B)).FirstOrDefault();if(f!=null){panel.Preview.Selected=new HashSet<string>{f.Id};panel.Preview.SelectionChanged();panel.Preview.Fit(new[]{f});}return;
                     }

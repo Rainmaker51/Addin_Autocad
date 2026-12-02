@@ -79,9 +79,15 @@ namespace FoundationStrip
             var project=new Project{Footings=result};project.Normalize();foreach(var f in project.Footings)f.AutoStamp=Stamp(f);return project.Footings;
         }
         public static string Stamp(Footing f)=>Codec.Write(new {f.A,f.B,f.Section,f.StartExtra,f.EndExtra,f.LeanStart,f.LeanEnd});
-        public int Rebuild(Project project,Section edge,Section middle,double faceX,double faceY,bool overwrite)
+        public int Rebuild(Project project,DesignType edge,DesignType middle,double faceX,double faceY,bool overwrite)
         {
-            var generated=Generate(edge,middle,faceX,faceY);var existing=project.Footings.Where(f=>!string.IsNullOrEmpty(f.AxisKey)).ToList();int preserved=0;
+            if(edge==null||middle==null||edge.Group!="strip"||middle.Group!="strip")throw new InvalidOperationException("Chọn loại móng băng cho móng biên và móng giữa.");
+            edge.Validate();middle.Validate();var e=edge.Section.Copy();e.Name=edge.Name;var m=middle.Section.Copy();m.Name=middle.Name;
+            return Rebuild(project,e,m,faceX,faceY,overwrite,f=>{var type=f.Section.Side==0?middle:edge;type.Attach(f);f.LeanStart=type.LeanStart??f.LeanStart;f.LeanEnd=type.LeanEnd??f.LeanEnd;});
+        }
+        public int Rebuild(Project project,Section edge,Section middle,double faceX,double faceY,bool overwrite,Action<Footing> configure=null)
+        {
+            var generated=Generate(edge,middle,faceX,faceY);foreach(var f in generated)configure?.Invoke(f);var existing=project.Footings.Where(f=>!string.IsNullOrEmpty(f.AxisKey)).ToList();int preserved=0;
             var protectedMembers=existing.Where(o=>!overwrite&&o.AutoStamp!=Stamp(o)).Select(o=>Codec.Clone(o)).ToList();
             var next=project.Footings.Where(f=>string.IsNullOrEmpty(f.AxisKey)||f.BeamOnly||f.PadOnly).ToList();
             foreach(var f in generated){var old=existing.FirstOrDefault(o=>o.AxisKey==f.AxisKey);if(old!=null){if(!overwrite&&old.AutoStamp!=Stamp(old)){next.Add(Codec.Clone(old));preserved++;continue;}f.Id=old.Id;f.Code=old.Code;f.LabelOffset=old.LabelOffset;f.DimOffset=old.DimOffset;f.Note=old.Note;}

@@ -1,4 +1,8 @@
-﻿# Thư viện chi tiết kết cấu — StructuralDetails 0.1.1
+# Thư viện chi tiết kết cấu — StructuralDetails 0.2.0
+
+0.2.0 dùng cùng FoundationStrip 0.14.0: thêm recipe móng đơn `pad`, ba vị trí cột tâm/mép/góc và sáu mẫu gốc đế vát/không vát. Kéo độc lập B/L/H và kích thước cột, giữ ATT/FIELD/ghi chú và biên hatch. Lưới đế A150 độc lập đai cột A100; số thanh đồng bộ FIELD và hình, gồm kích thước lẻ. Mẫu đúng kích thước MC khóa thêm L và kích thước cột khi chọn. Kho được bổ sung sáu mẫu, giữ nguyên 16 mẫu gốc cũ và lịch sử 76 mẫu ngừng dùng. Gói candidate không tự kích hoạt trong Manager.
+
+0.1.2: phân loại Mẫu gốc tự kéo / Mẫu đúng kích thước; bộ bố trí thép có tên lưu cùng revision; đọc ATT DK khi đăng ký; co kéo chấm thép theo FIELD và giữ vai trò tag gốc. Có cấu tạo bậc móng gạch, thử B/H và lưu kết quả thành mẫu đúng kích thước. Kho r359 có 16 mẫu gốc, 76 mẫu kích thước cũ ngừng dùng và giữ lịch sử. Dùng cùng FoundationStrip 0.13.0. Bảo trì kho không sửa DWG công trình.
 
 0.1.1 sửa hatch và chấm thép: chụp biên trước khi kéo, dựng lại ANSI31 trên polyline đường bao, giữ pattern/góc/pitch và handle. Vai trò chấm thép chủ không lấy lẫn chấm giằng phía trên; lớp thép giữ khoảng bảo vệ theo mép dầm. Giữ nguyên tên layer/block/style/dim/linetype khi đăng ký; không thêm tiền tố clone. Khi FoundationStrip 0.11.0 chèn, tài nguyên trùng tên khác định nghĩa được báo để xử lý, không ghi đè hoặc đổi tên công trình. Những mẫu khởi tạo cũ được thay bằng revision mới, không ghi đè lịch sử. Mặt bằng pin revision cũ cần chọn lại mẫu mới.
 

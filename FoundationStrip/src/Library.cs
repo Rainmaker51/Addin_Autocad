@@ -14,7 +14,7 @@ namespace FoundationStrip
     internal sealed class RoleSpec {internal string Role,Kind,Label;internal RoleSpec(string role,string kind,string label){Role=role;Kind=kind;Label=label;}}
     internal static class Library
     {
-        internal static readonly RoleSpec[] Specs={new RoleSpec("beam","layers","Layer dầm móng"),new RoleSpec("base","layers","Layer đế móng"),new RoleSpec("lean","layers","Layer bê tông lót"),new RoleSpec("slope","layers","Layer đường vát"),new RoleSpec("annotation","layers","Layer mã / bảng"),new RoleSpec("dimension","layers","Layer dim"),new RoleSpec("text","texts","Text style"),new RoleSpec("dimstyle","dims","Dim style")};
+        internal static readonly RoleSpec[] Specs={new RoleSpec("centerline","layers","Layer tim dầm"),new RoleSpec("beam","layers","Layer dầm móng"),new RoleSpec("base","layers","Layer đế móng"),new RoleSpec("lean","layers","Layer bê tông lót"),new RoleSpec("slope","layers","Layer đường vát"),new RoleSpec("annotation","layers","Layer mã / bảng"),new RoleSpec("dimension","layers","Layer dim"),new RoleSpec("text","texts","Text style"),new RoleSpec("dimstyle","dims","Dim style")};
         internal static string AppRoot()
         {
             var path=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(AICad.Bridge.Plugin).Assembly.Location),"..","install.json"));

@@ -1,4 +1,8 @@
-﻿# FoundationStrip 0.12.0 — Móng băng
+# FoundationStrip 0.14.0 — Móng và dầm kết cấu
+
+**Lỗi đang điều tra:** Đặt vị trí → Áp dụng không dịch hình, có báo lỗi dictionary và người dùng phản ánh mất hình. Xem [hồ sơ bàn giao 02/12/2026](docs/HANDOFF-2026-12-02-PLACEMENT.md). Chưa có bản sửa được phát hành cho lỗi này.
+
+Thay đổi và cập nhật: [RELEASE-0.14.0](docs/RELEASE-0.14.0.md). Dùng cùng StructuralDetails 0.2.0. Thêm block mặt bằng có COPY đồng bộ, nhóm Gộp / Tách, kéo giữa cấu kiện, đảo phía móng gạch và sáu mẫu móng đơn MC. Cập nhật kho không tự thay chi tiết đã xuất trong DWG công trình.
 
 Addin AutoCAD 2021 x64, .NET Framework 4.8. Triển khai mặt bằng móng băng từ thông số nhập, preview tương tác, đánh mã và thống kê chiều dài.
 

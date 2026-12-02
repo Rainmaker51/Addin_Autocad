@@ -1,7 +1,9 @@
 param([string]$TemplateFile,[Parameter(Mandatory=$true)][string]$OutputDirectory,[Parameter(Mandatory=$true)][string]$DataFile,[Parameter(Mandatory=$true)][string]$RunDirectory,[Parameter(Mandatory=$true)][string]$WorkerDirectory)
 $ErrorActionPreference='Stop'
 if(Test-Path -LiteralPath $OutputDirectory){throw 'Output already exists'}
-$jobs=Get-Content -LiteralPath $DataFile -Raw -Encoding UTF8|ConvertFrom-Json
+$decoded=Get-Content -LiteralPath $DataFile -Raw -Encoding UTF8|ConvertFrom-Json
+$jobs=New-Object Collections.ArrayList
+foreach($item in $decoded){[void]$jobs.Add($item)}
 if(-not $jobs.Count){throw 'Empty batch'}
 # Read immutable source assets into this run and verify the bytes actually used.
 # Core's active drawing also stays outside the published template directory.
@@ -13,7 +15,7 @@ foreach($j in $jobs){
  if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -ne $j.AssetHash.ToLowerInvariant()){throw 'Template snapshot hash mismatch'}
  $j.Asset=$copy
 }
-$jobs|ConvertTo-Json -Depth 40|Set-Content -LiteralPath $DataFile -Encoding UTF8
+ConvertTo-Json -InputObject ($jobs.ToArray()) -Depth 40|Set-Content -LiteralPath $DataFile -Encoding UTF8
 $script=Join-Path $RunDirectory 'library.scr'
 $worker=Join-Path $WorkerDirectory 'FoundationStrip.DetailWorker.dll'
 $alias=(New-Object -ComObject Scripting.FileSystemObject).GetFile($worker).ShortPath

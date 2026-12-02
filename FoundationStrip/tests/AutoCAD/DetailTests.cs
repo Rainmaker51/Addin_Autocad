@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,7 +31,7 @@ internal static class DetailTests
             }passes.Add("PASS direct CAD detail insertion transaction rollback removes entire visible batch and detail definitions");
             var inserted=DetailCad.Insert(db,directory,jobs,new Point3d(10000,20000,0),2,500);if(inserted.Count!=jobs.Count)throw new InvalidOperationException("Missing details");
             using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
-                var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var refs=model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<BlockReference>().ToList();if(refs.Count!=jobs.Count||tx.GetObject(foreign,OpenMode.ForRead).IsErased)throw new InvalidOperationException("Insertion changed existing CAD.");
+                var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var refs=PlanEntities.Read(model,tx).OfType<BlockReference>().ToList();if(refs.Count!=jobs.Count||tx.GetObject(foreign,OpenMode.ForRead).IsErased)throw new InvalidOperationException("Insertion changed existing CAD.");
                 var boxes=refs.Select(r=>r.GeometricExtents).ToList();
                 if(Math.Abs(boxes[0].MinPoint.X-10000)>.1||Math.Abs(boxes[0].MaxPoint.Y-20000)>.1||boxes[1].MinPoint.X<boxes[0].MaxPoint.X+499||boxes[2].MaxPoint.Y>boxes[0].MinPoint.Y-499)throw new InvalidOperationException("Detail grid overlaps or point placement failed.");
             }
@@ -41,7 +41,7 @@ internal static class DetailTests
             db.ReadDwgFile(Path.Combine(root,"details-in-current-drawing.dwg"),FileOpenMode.OpenForReadAndAllShare,false,null);db.CloseInput(true);HostApplicationServices.WorkingDatabase=db;
             using(var tx=db.TransactionManager.StartTransaction()){
                 var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);int details=0;
-                foreach(var reference in model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<BlockReference>()){
+                foreach(var reference in PlanEntities.Read(model,tx).OfType<BlockReference>()){
                     var definition=(BlockTableRecord)tx.GetObject(reference.BlockTableRecord,OpenMode.ForRead);var ids=definition.Cast<ObjectId>().ToList();DetailCad.Evaluate(db,tx,ids);
                     var entities=ids.Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<Entity>().ToList();
                     var tags=entities.OfType<BlockReference>().Where(b=>b.IsDynamicBlock&&((BlockTableRecord)tx.GetObject(b.DynamicBlockTableRecord,OpenMode.ForRead)).Name.Contains("DH_TAGTHEP")).ToList();

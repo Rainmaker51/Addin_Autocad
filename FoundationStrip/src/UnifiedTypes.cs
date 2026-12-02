@@ -17,16 +17,16 @@ namespace FoundationStrip
         public string Template {get;set;}="auto";
         public string SteelId {get;set;}="";
         public string TallSteelId {get;set;}="";
-        public double? PadLength {get;set;}
+        public double? PadLength {get;set;}public PadColumn Pad {get;set;}
         public double? LeanStart {get;set;}public double? LeanEnd {get;set;}
         internal void ValidateExtras(){foreach(var n in new[]{LeanStart,LeanEnd,PadLength})if(n.HasValue&&(double.IsNaN(n.Value)||double.IsInfinity(n.Value)||n.Value<0))throw new InvalidOperationException("Nhô lót / kích thước loại phải hữu hạn và không âm.");if(Group=="pad"&&PadLength.HasValue&&PadLength.Value<1)throw new InvalidOperationException("Chiều dài móng đơn phải ≥ 1 mm.");}
         public void Validate(){ValidateExtras();if(string.IsNullOrWhiteSpace(Id)||string.IsNullOrWhiteSpace(Name)||!new[]{"strip","beam","pad","stair","brick"}.Contains(Group))throw new InvalidOperationException("Nhập tên và nhóm loại hợp lệ.");var error=Section?.Validate()??(Section==null?"Thiếu tiết diện.":null);if(error!=null)throw new InvalidOperationException(error);if(Group=="brick"){if(Brick==null)throw new InvalidOperationException("Loại móng gạch cần các bậc gạch.");Brick.Validate();}if(!AllowedTemplates(Group).Contains(Template))throw new InvalidOperationException("Mẫu chi tiết không phù hợp nhóm loại.");}
         public static string[] AllowedTemplates(string group)=>group=="strip"?new[]{"auto","center","edge"}:group=="beam"?new[]{"auto","beam22","beam30"}:group=="stair"?new[]{"auto","stair"}:group=="brick"?new[]{"auto","brick1","brick2","brick3"}:new[]{"auto"};
-        public void Apply(Footing f){if(f.Group!=Group)throw new InvalidOperationException("Loại khác nhóm cấu kiện.");int side=f.Section.Side;double level=f.Section.Level;f.Section=Section.Copy();f.Section.Name=Name;f.Section.Side=side;f.Section.Level=level;f.Brick=Brick==null?null:Codec.Clone(Brick);if(f.Brick!=null)f.Brick.Level=level;Attach(f);}
+        public void Apply(Footing f){if(f.Group!=Group)throw new InvalidOperationException("Loại khác nhóm cấu kiện.");int side=f.Section.Side;double level=f.Section.Level;f.Section=Section.Copy();f.Section.Name=Name;f.Section.Side=side;f.Section.Level=level;if(f.PadOnly&&Pad!=null)f.Pad=Codec.Clone(Pad);f.Brick=Brick==null?null:Codec.Clone(Brick);if(f.Brick!=null)f.Brick.Level=level;Attach(f);}
         public void Attach(Footing f){f.DesignTypeId=Id;f.TypeTemplate=Template;f.TypeSteelId=SteelId;f.TypeTallSteelId=TallSteelId;f.TypeSectionSignature=Signature(Section);f.TypeBrickSignature=BrickSignature(Brick);f.TypePadLength=PadLength;}
         internal static string BrickSignature(BrickProfile brick){if(brick==null)return null;var copy=Codec.Clone(brick);copy.Level=0;return Codec.Write(copy);}
         internal static string Signature(Section s){var copy=s.Copy();copy.Side=0;copy.Level=0;return copy.Signature();}
-        public static DesignType From(Footing f)=>new DesignType{Name=f.Section.Name,Group=f.Group,Section=f.Section.Copy(),Brick=f.Brick==null?null:Codec.Clone(f.Brick),Template=f.TypeTemplate??"auto",SteelId=f.TypeSteelId??"",TallSteelId=f.TypeTallSteelId??"",PadLength=f.PadOnly?(double?)f.Length:null,LeanStart=f.LeanStart,LeanEnd=f.LeanEnd};
+        public static DesignType From(Footing f)=>new DesignType{Name=f.Section.Name,Group=f.Group,Section=f.Section.Copy(),Brick=f.Brick==null?null:Codec.Clone(f.Brick),Template=f.TypeTemplate??"auto",SteelId=f.TypeSteelId??"",TallSteelId=f.TypeTallSteelId??"",Pad=f.PadOnly?Codec.Clone(f.Pad):null,PadLength=f.PadOnly?(double?)f.Length:null,LeanStart=f.LeanStart,LeanEnd=f.LeanEnd};
     }
     // One portable file contains definitions, referenced steel and one deduplicated template asset.
     public sealed class TypeLibrary

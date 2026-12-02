@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -9,25 +9,17 @@ using Autodesk.AutoCAD.Geometry;
 
 namespace FoundationStrip
 {
-    internal static class Cad
+    internal static partial class Cad
     {
         const string Key="FOUNDATION_STRIP_V1";
-        static ObjectId BeamCenterLinetype(Database db,Transaction tx)
-        {
-            var table=(LinetypeTable)tx.GetObject(db.LinetypeTableId,OpenMode.ForRead);
-            if(table.Has("CENTER"))return table["CENTER"];
-            const string name="FOUNDATION_STRIP_CENTER";if(table.Has(name))return table[name];
-            table.UpgradeOpen();var line=new LinetypeTableRecord{Name=name,AsciiDescription="FoundationStrip beam centre line",PatternLength=185,NumDashes=4};
-            line.SetDashLengthAt(0,120);line.SetDashLengthAt(1,-30);line.SetDashLengthAt(2,5);line.SetDashLengthAt(3,-30);var id=table.Add(line);tx.AddNewlyCreatedDBObject(line,true);return id;
-        }
         internal static Project Load(Database db,Transaction tx)
         {
             var nod=(DBDictionary)tx.GetObject(db.NamedObjectsDictionaryId,OpenMode.ForRead);if(!nod.Contains(Key))return new Project{SharedNaming=true};
-            var rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForRead);using(var data=rec.Data){var p=Codec.Read<Project>(string.Concat(data.AsArray().Select(v=>(string)v.Value)));if(p.Schema<1||p.Schema>7)throw new InvalidOperationException("DWG dùng schema móng chưa được hỗ trợ.");if(p.Schema<4)foreach(var f in p.Footings.Where(f=>f.BeamOnly)){f.Section.Lean=100;f.Section.Overhang=55;f.LeanStart=f.LeanEnd=55;}if(p.Schema<7)p.SharedNaming=false;p.Schema=7;TypeLibrary.Migrate(p);return p;}
+            var rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForRead);using(var data=rec.Data){var p=Codec.Read<Project>(string.Concat(data.AsArray().Select(v=>(string)v.Value)));if(p.Schema<1||p.Schema>9)throw new InvalidOperationException("DWG dùng schema móng chưa được hỗ trợ.");if(p.Schema<4)foreach(var f in p.Footings.Where(f=>f.BeamOnly)){f.Section.Lean=100;f.Section.Overhang=55;f.LeanStart=f.LeanEnd=55;}if(p.Schema<7)p.SharedNaming=false;p.Schema=9;p.RebuildMergedComponents();TypeLibrary.Migrate(p);return p;}
         }
         internal static void Save(Database db,Transaction tx,Project p)
         {
-            TypeLibrary.Migrate(p);
+            TypeLibrary.Migrate(p);p.RebuildMergedComponents();
             var nod=(DBDictionary)tx.GetObject(db.NamedObjectsDictionaryId,OpenMode.ForRead);Xrecord rec;
             if(nod.Contains(Key))rec=(Xrecord)tx.GetObject(nod.GetAt(Key),OpenMode.ForWrite);else{nod.UpgradeOpen();rec=new Xrecord();nod.SetAt(Key,rec);tx.AddNewlyCreatedDBObject(rec,true);}
             var json=Codec.Write(p);using(var data=new ResultBuffer()){for(int i=0;i<json.Length;i+=120)data.Add(new TypedValue(1,json.Substring(i,Math.Min(120,json.Length-i))));rec.Data=data;}
@@ -69,7 +61,7 @@ namespace FoundationStrip
         }
         internal static void VerifyExisting(Database db,Transaction tx,Project saved)
         {
-            foreach(var o in saved.Outputs){var e=Resolve(db,tx,o.Handle);if(e==null||Signature(e,tx)!=o.Signature)throw new InvalidOperationException("Hình móng đã sửa/xóa ngoài addin (#"+o.Handle+" · "+(e?.GetType().Name??"đã xóa")+"). Dùng Khôi phục hình để dựng lại từ dữ liệu, hoặc Xóa toàn bộ để làm lại.");}
+            VerifyBlock(db,tx,saved);foreach(var o in saved.Outputs){if(Editable(o))continue;var e=Resolve(db,tx,o.Handle);if(e==null||Signature(e,tx)!=o.Signature)throw new InvalidOperationException("Hình móng đã sửa/xóa ngoài addin (#"+o.Handle+" · "+(e?.GetType().Name??"đã xóa")+"). Dùng Khôi phục hình để dựng lại từ dữ liệu, hoặc Xóa toàn bộ để làm lại.");}
             foreach(var b in saved.Background.GroupBy(b=>b.Handle).Select(g=>g.First())){var e=Resolve(db,tx,b.Handle);if(e==null||Signature(e,tx)!=b.Signature)throw new InvalidOperationException("Nền CAD đã thay đổi (#"+b.Handle+"). Chọn lại nền, kiểm tra tuyến móng rồi áp dụng.");}
         }
         internal static List<BackgroundLine> Lines(Entity e,Transaction tx)
@@ -100,32 +92,38 @@ namespace FoundationStrip
         }
         internal static void EraseOwned(Database db,Transaction tx,Project saved)
         {
-            foreach(var output in saved.Outputs){var entity=Resolve(db,tx,output.Handle);if(entity==null)continue;if(entity.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(db))throw new InvalidOperationException("Đối tượng quản lý đã đổi không gian. Kiểm tra #"+output.Handle);tx.GetObject(entity.ObjectId,OpenMode.ForWrite,false,true).Erase();}
+            foreach(var output in saved.Outputs){var entity=Resolve(db,tx,output.Handle);if(entity==null)continue;if(entity.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(db)&&entity.OwnerId.Handle.ToString()!=saved.GeometryDefinition)throw new InvalidOperationException("Đối tượng quản lý đã đổi không gian. Kiểm tra #"+output.Handle);tx.GetObject(entity.ObjectId,OpenMode.ForWrite,false,true).Erase();}
+            if(saved.GeometryDefinition!=null){var blocks=(BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForRead);var definition=blocks.Cast<ObjectId>().Select(id=>(BlockTableRecord)tx.GetObject(id,OpenMode.ForRead)).FirstOrDefault(b=>b.Handle.ToString()==saved.GeometryDefinition);if(definition!=null)foreach(ObjectId id in definition){var child=tx.GetObject(id,OpenMode.ForWrite);child.Erase();}}
+            var reference=Resolve(db,tx,saved.GeometryReference);if(reference!=null){reference.UpgradeOpen();reference.Erase();}
         }
         internal static Project Clear(Database db,Transaction tx,Project draft,int expected)
         {
             var saved=Load(db,tx);if(saved.Revision!=expected)throw new InvalidOperationException("Dữ liệu DWG đã đổi. Đọc lại trước khi xóa.");EraseOwned(db,tx,saved);
-            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.Outputs.Clear();clean.NextNumber=clean.NextBeamNumber=clean.NextPadNumber=clean.NextStairNumber=clean.NextBrickNumber=1;clean.Schema=7;clean.Revision=saved.Revision+1;Save(db,tx,clean);PlanStore.Sync(db,tx,clean);return clean;
+            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.Outputs.Clear();clean.GeometryReference=null;clean.GeometryDefinition=saved.GeometryDefinition;clean.NextNumber=clean.NextBeamNumber=clean.NextPadNumber=clean.NextStairNumber=clean.NextBrickNumber=1;clean.Schema=9;clean.Revision=saved.Revision+1;Save(db,tx,clean);PlanStore.Sync(db,tx,clean);return clean;
         }
         internal static void Apply(Database db,Transaction tx,Project draft,int expected,Library.Resolved assets,bool restore=false)
+        {
+            var previous=HostApplicationServices.WorkingDatabase;try{HostApplicationServices.WorkingDatabase=db;ApplyCore(db,tx,draft,expected,assets,restore);}finally{HostApplicationServices.WorkingDatabase=previous;}
+        }
+        static void ApplyCore(Database db,Transaction tx,Project draft,int expected,Library.Resolved assets,bool restore)
         {
             var saved=Load(db,tx);if(saved.Revision!=expected)throw new InvalidOperationException("DWG đã thay đổi dữ liệu móng. Đọc lại trước khi áp dụng.");
             GridReader.Verify(db,tx,draft.Grid);
             // Outputs must match; background is checked against the current draft to permit explicit re-selection.
-            var check=Codec.Clone(saved);check.Background=draft.Background;if(restore)check.Outputs.Clear();VerifyExisting(db,tx,check);
+            var check=Codec.Clone(saved);check.Background=draft.Background;if(restore){check.Outputs.Clear();check.GeometryReference=null;}VerifyExisting(db,tx,check);
             draft.Normalize();var errors=draft.Validate();if(errors.Count>0)throw new InvalidOperationException(string.Join("\n",errors));
             var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForWrite);
-            EraseOwned(db,tx,saved);
+            var output=new PlanOutput(db,tx,draft,saved,restore);output.SetAssets(assets.Ids);
             draft.Outputs.Clear();
             Func<V,Point3d> point=v=>new Point3d(v.X+draft.Origin.X,v.Y+draft.Origin.Y,0);
-            Action<Entity,string,string> put=(e,role,id)=>{e.SetDatabaseDefaults(db);e.LayerId=assets.Ids[role];ms.AppendEntity(e);tx.AddNewlyCreatedDBObject(e,true);draft.Outputs.Add(new OutputRef{Handle=e.Handle.ToString(),FootingId=id});};
+            Action<Entity,string,string> put=output.Put;
             foreach(string role in new[]{"lean","base","beam"}){if(role=="lean"&&!draft.ShowLean)continue;foreach(var line in Shapes.DrawingLines(draft.Footings,role,draft.DetailSettings))put(new Line(point(line.Item1),point(line.Item2)),role,null);}
             if(draft.ShowSlope)foreach(var slope in Shapes.SlopeNetwork(draft.Footings,draft.DetailSettings))put(new Line(point(slope.Item1),point(slope.Item2)),"slope",null);
             foreach(var f in draft.Footings){
-                if(draft.ShowBeamCenter&&f.BeamOnly){var center=new Line(point(f.A),point(f.B));put(center,"beam",f.Id);center.LinetypeId=BeamCenterLinetype(db,tx);}
-                if(draft.ShowLabel){var text=new DBText{Position=point((f.A+f.B)*0.5+f.Offset(f.LabelOffset)),TextString=f.DisplayLabel,Height=2.5*draft.Scale};put(text,"annotation",f.Id);text.TextStyleId=assets.Ids["text"];}
-                if(draft.ShowDim){var dim=new AlignedDimension(point(f.A),point(f.B),point((f.A+f.B)*0.5+f.Offset(f.DimOffset)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.DimensionStyle=assets.Ids["dimstyle"];dim.RecomputeDimensionBlock(true);}
-                if(draft.ShowDim&&f.PadOnly){var c=(f.A+f.B)*0.5;var dim=new AlignedDimension(point(c-f.N*f.Width/2),point(c+f.N*f.Width/2),point(c+f.Direction*(f.Length/2+400)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.RecomputeDimensionBlock(true);}
+                if(draft.ShowBeamCenter&&f.BeamOnly){var center=new Line(point(f.A),point(f.B));put(center,"centerline",f.Id);center.LinetypeId=db.ByLayerLinetype;}
+                if(draft.ShowLabel&&draft.IsRepresentative(f)){var text=new DBText{Position=point((f.A+f.B)*0.5+f.Offset(f.LabelOffset)),TextString=f.DisplayLabel,Height=2.5*draft.Scale};put(text,"annotation",f.Id);text.TextStyleId=assets.Ids["text"];}
+                if(f.PadOnly){var col=f.ColumnOutline();for(int i=0;i<4;i++){put(new Line(point(col[i]),point(col[(i+1)%4])),"beam",f.Id);if(f.Section.Sloped){var neck=f.NeckOutline();put(new Line(point(neck[i]),point(neck[(i+1)%4])),"beam",f.Id);if(draft.ShowSlope&&(f.Outline("base")[i]-neck[i]).Length>.01)put(new Line(point(f.Outline("base")[i]),point(neck[i])),"slope",f.Id);}}}
+                if(f.PadOnly){var c=(f.A+f.B)*.5;var dim=new AlignedDimension(point(c-f.N*f.Width/2),point(c+f.N*f.Width/2),point(c+f.Direction*(f.Length/2+400)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.RecomputeDimensionBlock(true);}
             }
             double tableY=draft.Footings.Count==0?0:draft.Footings.SelectMany(f=>f.Outline("lean")).Max(v=>v.Y);
             if(draft.ShowTable)foreach(string group in new[]{"strip","beam","pad","stair","brick"}){var subset=new Project{Footings=draft.Footings.Where(f=>f.Group==group).ToList(),DetailSettings=draft.DetailSettings,SharedNaming=draft.SharedNaming};if(subset.Footings.Count==0)continue;var rows=Schedule.Rows(subset);var table=new Table();table.SetDatabaseDefaults(db);table.SetSize(rows.Length+3,Schedule.Headers.Length);table.SetRowHeight(8*draft.Scale);table.SetColumnWidth(28*draft.Scale);var all=draft.Footings.SelectMany(f=>f.Outline("lean")).ToList();table.Position=point(new V(all.Max(v=>v.X)+1000,tableY));
@@ -133,8 +131,8 @@ namespace FoundationStrip
                 for(int r=0;r<table.Rows.Count;r++)for(int c=0;c<table.Columns.Count;c++){table.Cells[r,c].TextHeight=2.5*draft.Scale;table.Cells[r,c].TextStyleId=assets.Ids["text"];}
                 table.GenerateLayout();put(table,"annotation",null);tableY-=table.Height+500;
             }
-            assets.Verify();draft.NeedsApply=false;draft.Revision=saved.Revision+1;Save(db,tx,draft);
-            foreach(var o in draft.Outputs)o.Signature=Signature(Resolve(db,tx,o.Handle),tx);
+            output.Finish();assets.Verify();draft.NeedsApply=false;draft.Revision=saved.Revision+1;Save(db,tx,draft);
+            foreach(var o in draft.Outputs){var entity=Resolve(db,tx,o.Handle);if(entity!=null)o.Signature=Signature(entity,tx);}
             Save(db,tx,draft);PlanStore.Sync(db,tx,draft);
         }
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -48,12 +48,12 @@ namespace FoundationStrip
         internal bool EditTableValue(string id,string key,string value)
         {
             var selected=Draft.Footings.SingleOrDefault(f=>f.Id==id);if(selected==null){Status.Text="Móng đã gộp/xóa; chọn lại dòng hiện hành.";return false;}
-            Preview.Selected=new HashSet<string>{id};
+            Preview.Selected=Draft.ExpandComponents(new[]{id});
             return Change(()=>{
-                var f=Draft.Footings.Single(x=>x.Id==id);var input=(value??"").Trim();
+                foreach(var f in Draft.Footings.Where(x=>Preview.Selected.Contains(x.Id))){var input=(value??"").Trim();
                 if(f.Brick!=null&&!new[]{"code","type","location","note"}.Contains(key))throw new InvalidOperationException("Sửa từng bậc/kích thước trong nhóm Móng gạch rồi Áp dụng cho móng gạch chọn.");
                 if(key=="code"){if(Draft.SharedNaming)throw new InvalidOperationException("Mã tự đánh theo trục và cấu tạo; không sửa riêng một tuyến.");if(input.Length==0)throw new InvalidOperationException("Mã không được để trống.");f.Code=input;}
-                else if(key=="diameter"){if(f.PadOnly)throw new InvalidOperationException("Móng đơn chưa có mẫu thép chủ.");double d;if(!double.TryParse(input,NumberStyles.Float,CultureInfo.InvariantCulture,out d)||double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new InvalidOperationException("Nhập đường kính thép chủ / DK > 0.");DetailOverride row;if(!Draft.DetailSettings.Overrides.TryGetValue(f.Id,out row))Draft.DetailSettings.Overrides[f.Id]=row=new DetailOverride();row.MainDiameter=d;}
+                else if(key=="diameter"){double d;if(!double.TryParse(input,NumberStyles.Float,CultureInfo.InvariantCulture,out d)||double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new InvalidOperationException("Nhập đường kính thép chủ / DK > 0.");DetailOverride row;if(!Draft.DetailSettings.Overrides.TryGetValue(f.Id,out row))Draft.DetailSettings.Overrides[f.Id]=row=new DetailOverride();row.MainDiameter=d;}
                 else if(key=="location")f.Location=value??"";
                 else if(key=="note")f.Note=value??"";
                 else if(key=="type"){
@@ -71,7 +71,7 @@ namespace FoundationStrip
                     typeof(Section).GetProperty(names[key]).SetValue(f.Section,number,null);
                 }
                 if(f.BeamOnly){f.Section.Width=f.Section.Beam;f.Section.Sloped=false;f.Section.Edge=Math.Min(f.Section.Edge,f.Section.Height);f.Section.Root=f.Section.Edge;}
-            });
+            }});
         }
         internal void ResetAfterClear(Project clean)
         {

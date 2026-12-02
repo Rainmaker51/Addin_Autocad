@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -43,8 +43,8 @@ public sealed class Smoke
                 db.SaveAs(Path.Combine(root,"foundation-fixture.dwg"),DwgVersion.Current);
                 int prior=p.Outputs.Count;p.Footings[0].Section.Width=1400;
                 using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,p.Bindings,app)){Cad.Apply(db,tx,p,1,assets);tx.Commit();}
-                using(var tx=db.TransactionManager.StartTransaction()){var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);if(ms.Cast<ObjectId>().Count()!=p.Outputs.Count)throw new Exception("Update left duplicate entities");tx.Commit();}passes.Add("PASS update replaces owned output without duplicates");
-                using(var tx=db.TransactionManager.StartTransaction()){var line=Cad.Resolve(db,tx,p.Outputs.First().Handle);line.UpgradeOpen();line.Visible=false;tx.Commit();}
+                using(var tx=db.TransactionManager.StartTransaction()){var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);if(PlanEntities.Read(ms,tx).Count()!=p.Outputs.Count)throw new Exception("Update left duplicate entities");tx.Commit();}passes.Add("PASS update replaces owned output without duplicates");
+                using(var tx=db.TransactionManager.StartTransaction()){var line=Cad.Resolve(db,tx,p.Outputs.First(o=>o.Role=="beam").Handle);line.UpgradeOpen();line.Visible=false;tx.Commit();}
                 bool blocked=false;using(var tx=db.TransactionManager.StartTransaction()){try{Cad.VerifyExisting(db,tx,p);}catch(InvalidOperationException){blocked=true;}}if(!blocked)throw new Exception("External edit not detected");passes.Add("PASS external CAD edit blocks regeneration");
                 using(var tx=db.TransactionManager.StartTransaction()){var missing=Cad.Resolve(db,tx,p.Outputs[1].Handle);missing.UpgradeOpen();missing.Erase();tx.Commit();}
                 using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,p.Bindings,app)){Cad.Apply(db,tx,p,p.Revision,assets,true);tx.Commit();}
@@ -76,21 +76,22 @@ public sealed class Smoke
                     using(var assets=Library.Import(db,tx,bindings,app))Cad.Apply(db,tx,auto,0,assets);tx.Commit();
                 }passes.Add("PASS managed Axis schema 2 and auto layout applied to native DWG");
                 using(var tx=db.TransactionManager.StartTransaction()){
-                    var saved=Cad.Load(db,tx);if(saved.Schema!=7||saved.Grid.Axes.Count!=6||saved.Footings.Count!=6)throw new Exception("Grid persistence missing");GridReader.Verify(db,tx,saved.Grid);Cad.VerifyExisting(db,tx,saved);
+                    var saved=Cad.Load(db,tx);if(saved.Schema!=9||saved.Grid.Axes.Count!=6||saved.Footings.Count!=6)throw new Exception("Grid persistence missing");GridReader.Verify(db,tx,saved.Grid);Cad.VerifyExisting(db,tx,saved);
                     var first=(Line)tx.GetObject(ids[0],OpenMode.ForWrite);first.StartPoint+=new Autodesk.AutoCAD.Geometry.Vector3d(25,0,0);first.EndPoint+=new Autodesk.AutoCAD.Geometry.Vector3d(25,0,0);bool blocked=false;try{GridReader.Verify(db,tx,saved.Grid);}catch(InvalidOperationException){blocked=true;}if(!blocked)throw new Exception("Axis source change not blocked");
                 }passes.Add("PASS grid persistence and changed-axis guard");
                 using(var tx=db.TransactionManager.StartTransaction()){var legacy=new Project{Schema=1,Bindings=bindings};Cad.Save(db,tx,legacy);tx.Commit();}
-                using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var migrated=Cad.Load(db,tx);if(migrated.Schema!=7)throw new Exception("Legacy schema 1 not migrated");}passes.Add("PASS legacy foundation data migrates to schema 7");
+                using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var migrated=Cad.Load(db,tx);if(migrated.Schema!=9)throw new Exception("Legacy schema 1 not migrated");}passes.Add("PASS legacy foundation data migrates to schema 9");
             }
             using(var db=new Database(true,true)){
-                var mixed=new Project{Bindings=bindings};mixed.Footings.Add(new Footing{A=new V(0,0),B=new V(6000,0)});mixed.Footings.Add(new Footing{A=new V(0,0),B=new V(6000,0),BeamOnly=true,Section=new Section{Width=300,Sloped=false,Root=200}});mixed.Normalize();
+                var mixed=new Project{Bindings=bindings,ShowTable=true};mixed.Footings.Add(new Footing{A=new V(0,0),B=new V(6000,0)});mixed.Footings.Add(new Footing{A=new V(0,0),B=new V(6000,0),BeamOnly=true,Section=new Section{Width=300,Sloped=false,Root=200}});mixed.Normalize();
                 using(var tx=db.TransactionManager.StartTransaction())using(var assets=Library.Import(db,tx,bindings,app)){Cad.Apply(db,tx,mixed,0,assets);tx.Commit();}
-                using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var saved=Cad.Load(db,tx);Cad.VerifyExisting(db,tx,saved);var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var tables=ms.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<Table>().ToList();if(saved.Footings.Count!=2||tables.Count!=2||!tables.Any(t=>t.Cells[0,0].TextString.Contains("DẦM")))throw new Exception("Separate beam data/tables missing");}
+                using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var saved=Cad.Load(db,tx);Cad.VerifyExisting(db,tx,saved);var ms=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var tables=PlanEntities.Read(ms,tx).OfType<Table>().ToList();if(saved.Footings.Count!=2||tables.Count!=2||!tables.Any(t=>t.Cells[0,0].TextString.Contains("DẦM")))throw new Exception("Separate beam data/tables missing");}
             }passes.Add("PASS separate beams persist and generate independent native schedule");
             BackgroundGridTests.Run(root,app,bindings,passes);
-            ComponentTests.Run(root,app,bindings,passes);BlockAxisTests.Run(root,passes);NamingTests.Run(root,app,bindings,passes);
+            ComponentTests.Run(root,app,bindings,passes);CorrectionTests.Run(root,app,bindings,passes);PlanBlockTests.Run(root,app,bindings,passes);LeanJunctionTests.Run(root,app,bindings,passes);BlockAxisTests.Run(root,passes);NamingTests.Run(root,app,bindings,passes);
             PlanTests.Run(passes);
             DetailTests.Run(root,passes);
+            LibraryInsertionTests.Run(root,passes);LibraryInsertionTests.Run(root,passes,"merged");LibraryInsertionTests.Run(root,passes,"mc");LibraryInsertionTests.Mixed(root,passes);
             IndependentLibraryTests.Run(root,passes);
             File.WriteAllText(log,string.Join(Environment.NewLine,passes));
         }catch(Exception e){File.WriteAllText(log,string.Join(Environment.NewLine,passes)+Environment.NewLine+"FAIL "+e);}

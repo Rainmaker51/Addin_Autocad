@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -14,14 +14,17 @@ namespace FoundationStrip
         internal HashSet<string> Selected=new HashSet<string>();
         internal Action SelectionChanged=()=>{};
         internal Action<Action> Edit;
+        internal Func<Action,bool> ApplyEdit;
         internal Action<V,V> Draw;
-        internal Action<V> Place;
+        internal Action<V> Place;internal Action<string,double> Split;
         internal Action<string> Message=delegate{};
-        internal string Mode="select";
+        string mode="select";internal string Mode {get=>mode;set{if(mode!=value){first=null;endpointOrigin=null;endpointId=null;distanceText="";}mode=value;}}
         internal bool Snap=true,Ortho=true,ShowBackground=true;
         internal bool ShowLean=true,ShowBase=true,ShowBeam=true;
         double zoom=0.08;V centre;
         Point down,last;V? first,cursor;string dragId,dragKind;bool pan,drag,box;
+        string distanceText="",endpointId,endpointKind;V? endpointOrigin;
+        internal bool ExactInput {get;private set;}
         Dictionary<string,List<V[]>> outlines=new Dictionary<string,List<V[]>>();
         List<Tuple<V,V>> slopes=new List<Tuple<V,V>>();
         List<V> snaps=new List<V>();
@@ -30,7 +33,7 @@ namespace FoundationStrip
         internal Preview(){Focusable=true;ClipToBounds=true;MinHeight=100;SizeChanged+=(s,e)=>InvalidateVisual();}
         internal void Refresh(Project model)
         {
-            Model=model;Selected.RemoveWhere(id=>!model.Footings.Any(f=>f.Id==id));
+            Model=model;Model.ShowDim=false;Selected.RemoveWhere(id=>!model.Footings.Any(f=>f.Id==id));
             outlines.Clear();if(model.Footings.All(f=>f.Length>=1))foreach(var role in new[]{"lean","base","beam"})outlines[role]=Shapes.Union(model.Footings,role);
             slopes=Shapes.SlopeNetwork(model.Footings,model.DetailSettings);
             drawingLines.Clear();foreach(var role in new[]{"lean","base","beam"})drawingLines[role]=Shapes.DrawingLines(model.Footings,role,model.DetailSettings);
@@ -55,7 +58,7 @@ namespace FoundationStrip
         V World(Point p)=>new V((p.X-ActualWidth/2)/zoom+centre.X,(ActualHeight/2-p.Y)/zoom+centre.Y);
         V Snapped(Point p,bool constrain)
         {
-            V? anchor=first;var f=Model.Footings.FirstOrDefault(x=>x.Id==dragId);if(f!=null&&dragKind=="a")anchor=f.B;if(f!=null&&dragKind=="b")anchor=f.A;return SnapWorld(World(p),constrain&&Ortho?anchor:null,10/zoom);
+            V? anchor=endpointOrigin??first;var f=Model.Footings.FirstOrDefault(x=>x.Id==dragId);if(!endpointOrigin.HasValue&&f!=null&&dragKind=="a")anchor=f.B;if(!endpointOrigin.HasValue&&f!=null&&dragKind=="b")anchor=f.A;return SnapWorld(World(p),constrain&&Ortho?anchor:null,10/zoom);
         }
         internal static V ProjectToSegment(V point,V a,V b){var d=b-a;double t=d.Dot(d)<1e-9?0:Math.Max(0,Math.Min(1,(point-a).Dot(d)/d.Dot(d)));return a+d*t;}
         internal static V Orthogonal(V point,V anchor){var d=point-anchor;return Math.Abs(d.X)>Math.Abs(d.Y)?new V(point.X,anchor.Y):new V(anchor.X,point.Y);}
@@ -85,11 +88,14 @@ namespace FoundationStrip
                 var middle=(f.A+f.B)*0.5;
                 if(Model.ShowBeamCenter&&f.BeamOnly){var centrePen=Pen("ToolMuted",0.8);centrePen.DashStyle=DashStyles.DashDot;Line(dc,f.A,f.B,centrePen);}
                 if(Selected.Contains(f.Id)){Poly(dc,f.Outline(f.PadOnly?"base":"beam"),chosen,new SolidColorBrush(Color.FromArgb(40,148,185,255)));foreach(var end in new[]{f.A,f.B})dc.DrawRectangle(Brushes.Gold,null,new Rect(Screen(end)-new Vector(4,4),new Size(8,8)));}
-                if(Model.ShowLabel){var p=Screen(middle+f.Offset(f.LabelOffset));Text(dc,f.DisplayLabel,p,Selected.Contains(f.Id)?Brushes.Gold:accent.Brush);}
-                if(Model.ShowDim){var offset=f.Offset(f.DimOffset);Line(dc,f.A+offset,f.B+offset,muted);Line(dc,f.A,f.A+offset,muted);Line(dc,f.B,f.B+offset,muted);Text(dc,f.Length.ToString("0.##")+" mm",Screen(middle+offset),muted.Brush,11);}
-                if(Model.ShowDim&&f.PadOnly){var shift=f.Direction*(f.Length/2+400);Line(dc,middle-f.N*f.Width/2+shift,middle+f.N*f.Width/2+shift,muted);Text(dc,f.Width.ToString("0.##")+" mm",Screen(middle+shift),muted.Brush,11);}
+                var grip=Screen(middle);dc.DrawEllipse(Selected.Contains(f.Id)?Brushes.Gold:accent.Brush,(Pen)null,grip,4,4);
+                if(Model.ShowLabel&&Model.IsRepresentative(f)){var p=Screen(middle+f.Offset(f.LabelOffset));Text(dc,f.DisplayLabel,p,Selected.Contains(f.Id)?Brushes.Gold:accent.Brush);}
+                if(f.PadOnly){var column=f.ColumnOutline();Poly(dc,column,accent);if(f.Section.Sloped){var neck=f.NeckOutline();Poly(dc,neck,accent);if(Model.ShowSlope)for(int i=0;i<4;i++)Line(dc,f.Outline("base")[i],neck[i],muted);}}
+                if(f.PadOnly){var shift=f.Direction*(f.Length/2+400);DrawMeasure(dc,middle-f.N*f.Width/2,middle+f.N*f.Width/2,shift,muted);}
             }
             if(first.HasValue&&cursor.HasValue){Line(dc,first.Value,cursor.Value,chosen);Text(dc,(cursor.Value-first.Value).Length.ToString("0.##")+" mm",Screen(cursor.Value)+new Vector(12,12),Brushes.Gold);}
+            if(endpointOrigin.HasValue&&cursor.HasValue)Line(dc,endpointOrigin.Value,cursor.Value,chosen);
+            if(first.HasValue||endpointOrigin.HasValue)Text(dc,(endpointOrigin.HasValue?"Kéo thêm/bớt: ":"Chiều dài: ")+(distanceText.Length==0?"nhập mm rồi Enter":distanceText+" mm · Enter"),new Point(15,ActualHeight-35),Brushes.Gold,14);
             if(cursor.HasValue&&Snap){var p=Screen(cursor.Value);dc.DrawRectangle(null,accent,new Rect(p-new Vector(4,4),new Size(8,8)));}
             if(box){var r=new Rect(down,last);var pen=new Pen(last.X<down.X?Brushes.LimeGreen:Brushes.DodgerBlue,1){DashStyle=last.X<down.X?DashStyles.Dash:DashStyles.Solid};dc.DrawRectangle(null,pen,r);}
             Text(dc,Mode=="place-pad"?"Móng đơn: chọn tâm · Esc thoát":Mode.StartsWith("draw")?(Mode=="draw-beam"?"Dầm riêng: chọn 2 điểm · Esc hủy":Mode=="draw-stair"?"Dầm chân thang: chọn 2 điểm · Esc hủy":"Vẽ tuyến: chọn 2 điểm · Esc hủy"):"Chọn / Ctrl chọn nhiều · Kéo nút đầu cuối · Chuột giữa pan · Lăn chuột zoom",new Point(12,12),muted.Brush,11);
@@ -101,28 +107,49 @@ namespace FoundationStrip
         {
             Focus();down=last=e.GetPosition(this);if(e.ChangedButton==MouseButton.Middle){pan=true;CaptureMouse();return;}
             if(e.ChangedButton!=MouseButton.Left)return;
-            var p=Snapped(down,Mode.StartsWith("draw"));
+            var p=Snapped(down,Mode.StartsWith("draw")||endpointOrigin.HasValue);
+            if(endpointOrigin.HasValue){try{CommitEndpoint(p,false);}catch(Exception ex){Message(ex.Message);}return;}
             if(Mode=="place-pad"){Place?.Invoke(p);InvalidateVisual();return;}
             if(Mode.StartsWith("draw")){if(!first.HasValue)first=p;else if((p-first.Value).Length>=1){var start=first.Value;first=null;Draw?.Invoke(start,p);}InvalidateVisual();return;}
+            if(Mode=="split"){var member=Hit(p);if(member!=null)Split?.Invoke(member.Id,(ProjectToSegment(p,member.A,member.B)-member.A).Length);return;}
+            if(Mode=="select"&&(Keyboard.Modifiers&ModifierKeys.Control)==0&&BeginCenterDrag(down))return;
             var selected=Model.Footings.Where(f=>Selected.Contains(f.Id)).ToList();
             if(Mode=="select")foreach(var f in selected){if((Screen(f.A)-down).Length<9){dragId=f.Id;dragKind="a";break;}if((Screen(f.B)-down).Length<9){dragId=f.Id;dragKind="b";break;}}
             if(dragId!=null){drag=true;CaptureMouse();return;}
-            var hit=Hit(p);
-            if(hit!=null){if((Keyboard.Modifiers&ModifierKeys.Control)!=0){if(!Selected.Add(hit.Id))Selected.Remove(hit.Id);}else if(!Selected.Contains(hit.Id)){Selected.Clear();Selected.Add(hit.Id);}SelectionChanged();if(Mode=="move"||Mode=="label"||Mode=="dim"){drag=true;dragId=hit.Id;dragKind=Mode;CaptureMouse();}}
+            var hit=Hit(p);if(hit?.MergeId!=null&&Mode=="label")hit=Model.Footings.First(f=>f.MergeId==hit.MergeId);
+            if(hit!=null){if((Keyboard.Modifiers&ModifierKeys.Control)!=0){var unit=Model.ExpandComponents(new[]{hit.Id});if(unit.All(Selected.Contains))Selected.ExceptWith(unit);else Selected.UnionWith(unit);}else if(!Selected.Contains(hit.Id)){Selected=Model.ExpandComponents(new[]{hit.Id});}SelectionChanged();if(Mode=="move"||Mode=="label"){drag=true;dragId=hit.Id;dragKind=Mode;CaptureMouse();}}
             else{if((Keyboard.Modifiers&ModifierKeys.Control)==0)Selected.Clear();box=true;CaptureMouse();SelectionChanged();}InvalidateVisual();
         }
         Footing Hit(V p)=>Model.Footings.OrderBy(f=>V.Distance(p,f.A,f.B)).FirstOrDefault(f=>Shapes.Polygon(f.Outline("base")).FillContains(new Point(p.X,p.Y))||V.Distance(p,f.A,f.B)*zoom<8);
-        protected override void OnMouseMove(MouseEventArgs e){var p=e.GetPosition(this);if(pan){var a=World(last);var b=World(p);centre+=a-b;}last=p;cursor=Snapped(p,Mode.StartsWith("draw")||dragKind=="a"||dragKind=="b");InvalidateVisual();}
+        internal bool BeginCenterDrag(Point point)
+        {
+            var hit=Model.Footings.OrderBy(f=>(Screen((f.A+f.B)*.5)-point).Length).FirstOrDefault(f=>(Screen((f.A+f.B)*.5)-point).Length<9);if(hit==null)return false;down=point;if(!Selected.Contains(hit.Id)){Selected=Model.ExpandComponents(new[]{hit.Id});SelectionChanged();}dragId=hit.Id;dragKind="move";drag=true;CaptureMouse();InvalidateVisual();return true;
+        }
+        internal void FinishDrag(V end)
+        {
+            if(!drag||dragId==null)return;var id=dragId;var kind=dragKind;var delta=end-World(down);Edit?.Invoke(()=>{foreach(var f in Model.Footings.Where(f=>kind=="move"?Selected.Contains(f.Id):f.Id==id)){
+                if(kind=="a")Model.MoveEndpoint(f.Id,true,end);else if(kind=="b")Model.MoveEndpoint(f.Id,false,end);else if(kind=="move"){f.A+=delta;f.B+=delta;}else if(kind=="label")f.LabelOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));
+            }});drag=false;dragId=null;ReleaseMouseCapture();
+        }
+        protected override void OnMouseMove(MouseEventArgs e){var p=e.GetPosition(this);if(pan){var a=World(last);var b=World(p);centre+=a-b;}last=p;cursor=Snapped(p,Mode.StartsWith("draw")||endpointOrigin.HasValue||dragKind=="a"||dragKind=="b");InvalidateVisual();}
         protected override void OnMouseUp(MouseButtonEventArgs e)
         {
             var end=Snapped(e.GetPosition(this),dragKind=="a"||dragKind=="b");
-            if(drag&&dragId!=null){var id=dragId;var kind=dragKind;var delta=end-World(down);Edit?.Invoke(()=>{foreach(var f in Model.Footings.Where(f=>kind=="move"?Selected.Contains(f.Id):f.Id==id)){
-                if(kind=="a")f.A=end;else if(kind=="b")f.B=end;else if(kind=="move"){f.A+=delta;f.B+=delta;}else if(kind=="label")f.LabelOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));else if(kind=="dim")f.DimOffset+=new V(delta.Dot(f.Direction),delta.Dot(f.N));
-            }});}
+            if(drag&&dragId!=null&&(dragKind=="a"||dragKind=="b")&&(e.GetPosition(this)-down).Length<4){var f=Model.Footings.Single(x=>x.Id==dragId);endpointId=dragId;endpointKind=dragKind;endpointOrigin=dragKind=="a"?f.A:f.B;cursor=endpointOrigin;distanceText="";drag=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();return;}
+            if(drag&&dragId!=null)FinishDrag(end);
             if(box){var rect=new Rect(down,e.GetPosition(this));bool crossing=e.GetPosition(this).X<down.X;foreach(var f in Model.Footings){var poly=f.Outline("base").Select(Screen).ToArray();bool include=poly.All(rect.Contains);if(crossing){var g=Shapes.Polygon(poly.Select(p=>new V(p.X,p.Y)));include=g.FillContainsWithDetail(new RectangleGeometry(rect))!=IntersectionDetail.Empty;}if(include)Selected.Add(f.Id);}SelectionChanged();}
             pan=drag=box=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();
         }
-        protected override void OnKeyDown(KeyEventArgs e){if(e.Key==Key.Escape){first=null;Mode="select";pan=drag=box=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();}}
+        internal static V AtDistance(V origin,V direction,double length){if(double.IsNaN(length)||double.IsInfinity(length)||length<=0||direction.Length<.001)throw new InvalidOperationException("Chọn hướng và nhập chiều dài mm > 0.");return origin+direction.Unit()*length;}
+        void CommitEndpoint(V point,bool exact){var id=endpointId;var kind=endpointKind;ExactInput=exact;try{Action update=()=>{var f=Model.Footings.Single(x=>x.Id==id);if((point-(kind=="a"?f.B:f.A)).Length<1)throw new InvalidOperationException("Chiều dài còn lại phải ≥ 1 mm.");Model.MoveEndpoint(f.Id,kind=="a",point);if(exact)f.KeepEndpoints=true;};if(ApplyEdit!=null){if(!ApplyEdit(update))throw new InvalidOperationException("Không thể cập nhật đầu tuyến; xem thông báo kiểm tra.");}else Edit?.Invoke(update);endpointOrigin=null;endpointId=null;distanceText="";}finally{ExactInput=false;}InvalidateVisual();}
+        internal bool CommitDistance(string text)
+        {
+            try{double length;if(!double.TryParse(text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out length))throw new InvalidOperationException("Nhập số mm hợp lệ.");var origin=endpointOrigin??first;if(!origin.HasValue||!cursor.HasValue)throw new InvalidOperationException("Chọn điểm đầu và hướng trước.");var target=AtDistance(origin.Value,cursor.Value-origin.Value,length);
+                if(endpointOrigin.HasValue)CommitEndpoint(target,true);else{ExactInput=true;try{Draw?.Invoke(first.Value,target);first=null;distanceText="";}finally{ExactInput=false;}}InvalidateVisual();return true;
+            }catch(Exception ex){Message(ex.Message);return false;}
+        }
+        protected override void OnTextInput(TextCompositionEventArgs e){if(first.HasValue||endpointOrigin.HasValue){if(e.Text.All(c=>char.IsDigit(c)||c=='.'||c==',')){distanceText+=e.Text;e.Handled=true;InvalidateVisual();}}base.OnTextInput(e);}
+        protected override void OnKeyDown(KeyEventArgs e){if(e.Key==Key.Escape){first=null;endpointOrigin=null;endpointId=null;distanceText="";Mode="select";pan=drag=box=false;dragId=null;ReleaseMouseCapture();InvalidateVisual();e.Handled=true;}else if((first.HasValue||endpointOrigin.HasValue)&&e.Key==Key.Enter){CommitDistance(distanceText);e.Handled=true;}else if((first.HasValue||endpointOrigin.HasValue)&&e.Key==Key.Back){if(distanceText.Length>0)distanceText=distanceText.Substring(0,distanceText.Length-1);e.Handled=true;InvalidateVisual();}base.OnKeyDown(e);}
         internal List<Tuple<V,V>> AxisMeasures()
         {
             var measures=new List<Tuple<V,V>>();if(Model.Grid==null)return measures;var grid=Model.Grid;

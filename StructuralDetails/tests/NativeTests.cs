@@ -11,6 +11,30 @@ using J=StructuralDetails.Protocol.Json;
 [assembly:CommandClass(typeof(NativeTests))]
 public class NativeTests
 {
+    [CommandMethod("SDKDIAMETERTEST")]
+    public void AutomaticDiameters()
+    {
+        string root=Environment.GetEnvironmentVariable("SDK_TEST_ROOT");var report=new List<string>();
+        try{
+            foreach(var category in new[]{"strip","beam","stair","brick","pad","slab","column","wall","other"})using(var db=new Database(true,true)){
+                var t=new Template{Category=category,ExactB=true,ExactH=true,Fallback=false};t.Recipe.Kind="fixed";
+                ObjectId titleId,outlineId;
+                using(var tx=db.TransactionManager.StartTransaction()){
+                    var bt=(BlockTable)tx.GetObject(db.BlockTableId,OpenMode.ForWrite);var def=new BlockTableRecord{Name="DIAMETER_FIXTURE"};bt.Add(def);tx.AddNewlyCreatedDBObject(def,true);
+                    var line=new Line(Point3d.Origin,new Point3d(100,0,0));def.AppendEntity(line);tx.AddNewlyCreatedDBObject(line,true);
+                    var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForWrite);var title=new BlockReference(new Point3d(0,-500,0),def.ObjectId);titleId=model.AppendEntity(title);tx.AddNewlyCreatedDBObject(title,true);
+                    var att=new AttributeReference{Tag="DK",TextString="12",Position=new Point3d(0,-500,0),Height=20};title.AttributeCollection.AppendAttribute(att);tx.AddNewlyCreatedDBObject(att,true);
+                    var outline=new Polyline();outline.AddVertexAt(0,new Point2d(0,0),0,0,0);outline.AddVertexAt(1,new Point2d(1200,0),0,0,0);outline.AddVertexAt(2,new Point2d(1200,600),0,0,0);outline.AddVertexAt(3,new Point2d(0,600),0,0,0);outline.Closed=true;outlineId=model.AppendEntity(outline);tx.AddNewlyCreatedDBObject(outline,true);t.Recipe.Title=title.Handle.ToString();t.Recipe.Outline=outline.Handle.ToString();tx.Commit();
+                }
+                var captured=CadEngine.Capture(db,new[]{titleId,outlineId},t,Path.Combine(root,"diameter-"+category+".dwg"));if(captured.Source["DK"]!=12||t.Source["DK"]!=20)throw new InvalidOperationException("Capture must read ATT DK without mutating source specification");
+                using(var tx=db.TransactionManager.StartTransaction()){
+                    var title=(BlockReference)tx.GetObject(titleId,OpenMode.ForRead);var att=(AttributeReference)tx.GetObject(title.AttributeCollection.Cast<ObjectId>().Single(),OpenMode.ForWrite);
+                    foreach(string bad in new[]{"","0","-12","NaN","Infinity","abc"}){att.TextString=bad;bool rejected=false;try{CadEngine.MainSteelDiameter(title,tx);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidOperationException("Invalid DK accepted: "+bad);}
+                }
+                report.Add("PASS "+category+": ATT DK 12 replaces default20; source unchanged; invalid DK rejected");
+            }
+        }catch(System.Exception e){report.Add("FAIL "+e);}File.WriteAllLines(Path.Combine(root,"diameter-result.txt"),report);
+    }
     [CommandMethod("SDKREBASETEST")]
     public void ReplaceSeedRevisions()
     {

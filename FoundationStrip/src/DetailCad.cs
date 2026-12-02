@@ -124,7 +124,7 @@ namespace FoundationStrip
             }
             foreach(var obj in objects.Where(o=>o.HasFields)){
                 var field=(Field)tx.GetObject(obj.GetField(),OpenMode.ForRead);if(field.Value==null)continue;
-                string value=Convert.ToString(field.Value,CultureInfo.InvariantCulture);if(!obj.IsWriteEnabled)obj.UpgradeOpen();
+                string value=Convert.ToString(field.Value,CultureInfo.InvariantCulture);if(obj is AttributeReference zero&&zero.Tag=="COS_CD"&&value.StartsWith("%%p0."))value="%%p0.00";if(!obj.IsWriteEnabled)obj.UpgradeOpen();
                 if(obj is DBText text){text.TextString=value;text.AdjustAlignment(database);}else if(obj is MText mt)mt.Contents=value;
                 if(!obj.HasFields)throw new InvalidOperationException("Mất FIELD khi cập nhật chữ: #"+obj.Handle);
                 ((Entity)obj).RecordGraphicsModified(true);

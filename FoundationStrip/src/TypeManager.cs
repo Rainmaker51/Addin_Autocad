@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,7 +12,7 @@ namespace FoundationStrip
     {
         ListBox typeList;TextBlock typeInfo; readonly ComboBox typeGroup=new ComboBox{ItemsSource=new[]{"Tất cả","Móng băng","Dầm móng","Móng đơn","Dầm chân thang","Móng gạch"},SelectedIndex=0};readonly TextBox typeSearch=new TextBox();
         static DataTemplate NamedTemplate(){var text=new FrameworkElementFactory(typeof(TextBlock));text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Name"));return new DataTemplate{VisualTree=text};}
-        void DrawMenu(WrapPanel parent,string title,string[] labels,Action[] actions){var button=new Button{Content=title,Margin=new Thickness(3),Padding=new Thickness(8,3,8,3),MinHeight=32};var menu=new ContextMenu{Resources=Resources};menu.SetResourceReference(Control.BackgroundProperty,"ToolSurface");menu.SetResourceReference(Control.ForegroundProperty,"ToolText");for(int i=0;i<labels.Length;i++){var action=actions[i];var item=new MenuItem{Header=labels[i]};item.SetResourceReference(Control.ForegroundProperty,"ToolText");item.SetResourceReference(Control.BackgroundProperty,"ToolSurface");item.Click+=(s,e)=>{try{Flush();action();}catch(Exception ex){Status.Text=ex.Message;}};menu.Items.Add(item);}button.Click+=(s,e)=>{menu.PlacementTarget=button;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;menu.IsOpen=true;};parent.Children.Add(button);}
+        void DrawMenu(WrapPanel parent,string title,string[] labels,Action[] actions){var button=new Button{Content=title,Margin=new Thickness(3),Padding=new Thickness(8,3,8,3),MinHeight=32};var menu=new ContextMenu{Resources=Resources};menu.SetResourceReference(Control.BackgroundProperty,"ToolSurface");menu.SetResourceReference(Control.ForegroundProperty,"ToolText");for(int i=0;i<labels.Length;i++){var action=actions[i];var item=new MenuItem{Header=labels[i]};item.SetResourceReference(Control.ForegroundProperty,"ToolText");item.SetResourceReference(Control.BackgroundProperty,"ToolSurface");item.Click+=(s,e)=>{try{if(!Equals(item.Header,"Xóa toàn bộ để làm lại"))Flush();action();}catch(Exception ex){Status.Text=ex.Message;}};menu.Items.Add(item);}button.ContextMenu=menu;button.Click+=(s,e)=>{menu.PlacementTarget=button;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;menu.IsOpen=true;};parent.Children.Add(button);}
         void BuildTypeManager(TabControl tabs)
         {
             var body=new StackPanel{Margin=new Thickness(6)};body.Children.Add(new TextBlock{Text="Loại dùng chung: tiết diện + bộ thép + mẫu chi tiết. Đổi loại giữ tuyến, vị trí, phía lệch và cao độ.",TextWrapping=TextWrapping.Wrap});

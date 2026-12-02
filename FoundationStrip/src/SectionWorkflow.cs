@@ -11,7 +11,7 @@ namespace FoundationStrip
     {
         TabControl editorTabs;
         Expander stripEditor,brickEditor;
-        StackPanel autoEditor,displayEditor;
+        StackPanel displayEditor;
         readonly ComboBox selectedType=new ComboBox{ItemTemplate=NamedTemplate(),IsTextSearchEnabled=true};
         readonly TextBlock selectionSummary=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};
         readonly TextBox contextLevel=new TextBox(),contextLocation=new TextBox();
@@ -82,10 +82,10 @@ namespace FoundationStrip
                 else if(drawGroup=="brick"){WriteBrick(type.Brick);}
                 else{
                     double end=type.LeanStart??(drawGroup=="pad"?100:55);
-                    WriteComponent(drawGroup,s,end,type.PadLength??Draft.PadLength,drawGroup=="pad"?Draft.PadAngle:0);
+                    WriteComponent(drawGroup,s,end,type.PadLength??Draft.PadLength,drawGroup=="pad"?Draft.PadAngle:0);if(drawGroup=="pad")WritePad(type.Pad??Draft.PadColumnPreset,s);
                     if(drawGroup=="beam"){Draft.BeamPreset=s;Draft.BeamLeanEnd=end;}
                     else if(drawGroup=="stair"){Draft.StairPreset=s;Draft.StairLeanEnd=end;}
-                    else{Draft.PadPreset=s;Draft.PadLength=type.PadLength??Draft.PadLength;Draft.PadLeanEnd=end;}
+                    else{Draft.PadColumnPreset=Codec.Clone(type.Pad??Draft.PadColumnPreset);Draft.PadPreset=s;Draft.PadLength=type.PadLength??Draft.PadLength;Draft.PadLeanEnd=end;}
                 }
                 componentEdited=false;componentTouched.Clear();edited.Clear();timer.Stop();Dirty=true;
             }finally{loading=wasLoading;}
@@ -122,7 +122,7 @@ namespace FoundationStrip
         }
         DesignType NewDesignType(string group)
         {
-            var f=new Footing{A=new V(0,0),B=new V(group=="pad"?ComponentNumber("pad","length"):5000,0),BeamOnly=group=="beam"||group=="stair",Stair=group=="stair",PadOnly=group=="pad",Section=(group=="strip"?ReadSection():group=="brick"?new Section():ReadComponentPreset(group)).Copy()};
+            var f=new Footing{A=new V(0,0),B=new V(group=="pad"?ComponentNumber("pad","length"):5000,0),BeamOnly=group=="beam"||group=="stair",Stair=group=="stair",PadOnly=group=="pad",Pad=group=="pad"?ReadPad():new PadColumn(),Section=(group=="strip"?ReadSection():group=="brick"?new Section():ReadComponentPreset(group)).Copy()};
             f.LeanStart=group=="strip"?Number("leanStart"):group=="brick"?100:ComponentNumber(group,"end");f.LeanEnd=group=="strip"?Number("leanEnd"):f.LeanStart;
             if(group=="brick"){f.Brick=ReadBrick();f.Section=new Section{Name=f.Brick.Name,Width=f.Brick.Width,Beam=f.Brick.Beam,Height=f.Brick.Height,Edge=f.Brick.Courses.Last().Height,Root=f.Brick.Courses.Last().Height,Sloped=false,Lean=f.Brick.Lean,Overhang=f.Brick.Overhang};}
             var t=DesignType.From(f);t.Name="Loại mới";t.Section.Name=t.Name;return t;
@@ -135,6 +135,7 @@ namespace FoundationStrip
             if(brickEditor!=null)brickEditor.Visibility=group=="brick"?Visibility.Visible:Visibility.Collapsed;
             selectingType=true;try{selectedType.ItemsSource=Draft.DesignTypes.Where(t=>t.Group==group).ToList();string id=rows.Count>0&&rows.All(f=>f.DesignTypeId==rows[0].DesignTypeId)?rows[0].DesignTypeId:rows.Count==0&&Draft.DrawTypeIds.ContainsKey(group)?Draft.DrawTypeIds[group]:null;selectedType.SelectedItem=Draft.DesignTypes.FirstOrDefault(t=>t.Id==id&&t.Group==group);selectedType.IsEnabled=group!="mixed";}finally{selectingType=false;}
             selectionSummary.Text=rows.Count==0?"Chuẩn bị vẽ · "+Schedule.SheetName(group)+"\nBấm Vẽ Móng / Vẽ Dầm để chọn loại.":rows.Count>1?rows.Count+" cấu kiện đang chọn · "+(group=="mixed"?"Nhiều nhóm — chọn cùng nhóm để đổi loại.":"Chỉ thay đổi thuộc tính bạn sửa; các giá trị khác có thể khác nhau."):rows[0].DisplayLabel+"\n"+rows[0].BeamSize+" mm · L="+rows[0].LengthM+" m\n"+(rows[0].TypeModified?"Đã chỉnh riêng — loại gốc giữ nguyên":"Theo loại đã lưu");
+            if(rows.Count>1&&Project.LogicalMembers(rows).Count==1)selectionSummary.Text=rows[0].DisplayLabel+"\nCấu kiện gộp · "+rows.Count+" đoạn · L="+rows[0].LengthM+" m";
             contextLoading=true;try{contextLevel.IsEnabled=contextLocation.IsEnabled=group!="mixed";contextSide.IsEnabled=group!="mixed"&&group!="pad"&&group!="brick";contextLevel.Text=rows.Count>0&&rows.All(f=>f.Section.Level==rows[0].Section.Level)?rows[0].Section.Level.ToString(CultureInfo.InvariantCulture):"";contextLocation.Text=rows.Count>0&&rows.All(f=>f.Location==rows[0].Location)?rows[0].Location:"";contextSide.SelectedIndex=rows.Count>0&&rows.All(f=>f.Section.Side==rows[0].Section.Side)?rows[0].Section.Side==1?1:rows[0].Section.Side==-1?2:0:-1;
                 if(rows.Count==0){contextLevel.Text=group=="strip"?fields["level"].Text:group=="brick"?brickLevel.Text:componentFields[group+".level"].Text;contextLocation.Text=fields["location"].Text;contextSide.SelectedIndex=group=="strip"?side.SelectedIndex:componentSides.ContainsKey(group)?componentSides[group].SelectedIndex:-1;}
                 contextLevel.ToolTip=rows.Count>1?"Trống: nhiều giá trị; nhập để đổi cho các cấu kiện chọn":"Cao độ riêng của cấu kiện";

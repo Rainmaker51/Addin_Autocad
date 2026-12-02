@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -12,8 +12,8 @@ namespace FoundationStrip
         internal static readonly string[] Headers={"STT","Mã cấu kiện","Loại","Vị trí / trục","Dạng","Rộng đế (mm)","Dầm b × h (mm)","Ø thép chủ / DK (mm)","Chiều dài (m)","Ghi chú"};
         internal static string SheetName(string group)=>group=="brick"?"Móng gạch":group=="beam"?"Dầm riêng":group=="pad"?"Móng đơn":group=="stair"?"Dầm chân thang":"Móng băng";
         internal static string[] HeadersFor(string group){var h=(string[])Headers.Clone();if(group=="pad")h[6]="Dày móng (mm)";return h;}
-        internal static string[][] Rows(Project p)=>p.Footings.Select((f,i)=>new[]{(i+1).ToString(),f.Code,f.Type,f.Location,f.Shape,f.BeamOnly?"":f.Width.ToString(CultureInfo.InvariantCulture),f.PadOnly?f.Section.Height.ToString(CultureInfo.InvariantCulture):f.BeamSize,Diameter(p,f),f.LengthM,f.Note}).ToArray();
-        static string Diameter(Project p,Footing f){if(f.PadOnly)return "";try{return ComponentNaming.Diameter(p,f).ToString("0.###",CultureInfo.InvariantCulture);}catch{return "";}}
+        internal static string[][] Rows(Project p)=>Project.LogicalMembers(p.Footings).Select((f,i)=>new[]{(i+1).ToString(),f.Code,f.Type,f.Location,f.Shape,f.BeamOnly?"":f.Width.ToString(CultureInfo.InvariantCulture),f.PadOnly?f.Section.Height.ToString(CultureInfo.InvariantCulture):f.BeamSize,Diameter(p,f),f.LengthM,f.Note}).ToArray();
+        static string Diameter(Project p,Footing f){try{return ComponentNaming.Diameter(p,f).ToString("0.###",CultureInfo.InvariantCulture);}catch{return "";}}
         internal static void Export(Project p,string path)
         {
             var errors=p.Validate();if(errors.Count>0)throw new InvalidOperationException(string.Join("\n",errors));
@@ -40,9 +40,9 @@ namespace FoundationStrip
                 w.WriteStartElement("sheetData");bool pads=p.Footings.Count>0&&p.Footings.All(f=>f.PadOnly);var rows=new[]{HeadersFor(pads?"pad":"strip")}.Concat(Rows(p)).Concat(new[]{new[]{"",pads?"TỔNG SỐ MÓNG: "+p.Footings.Count:"TỔNG CHIỀU DÀI","","","","","","",pads?"":(p.Footings.Sum(f=>f.Length)/1000).ToString("R",CultureInfo.InvariantCulture),pads?"":"Có bao gồm đoạn giao giữa các cấu kiện"}}).ToArray();
                 for(int r=0;r<rows.Length;r++){w.WriteStartElement("row");w.WriteAttributeString("r",(r+1).ToString());for(int c=0;c<rows[r].Length;c++){
                     w.WriteStartElement("c");w.WriteAttributeString("r",((char)('A'+c)).ToString()+(r+1));
-                    if(r>0&&rows[r][c]!=""&&(c==8||c==7||c==5&&r<=p.Footings.Count))w.WriteElementString("v",c==7?(r<=p.Footings.Count?(p.Footings[r-1].Length/1000).ToString("R",CultureInfo.InvariantCulture):rows[r][c]):rows[r][c]);
+                    if(r>0&&rows[r][c]!=""&&(c==8||c==7||c==5&&r<=p.Footings.Count))w.WriteElementString("v",rows[r][c]);
                     else{w.WriteAttributeString("t","inlineStr");w.WriteStartElement("is");w.WriteElementString("t",rows[r][c]??"");w.WriteEndElement();}w.WriteEndElement();}w.WriteEndElement();}
-                w.WriteEndElement();w.WriteStartElement("autoFilter");w.WriteAttributeString("ref","A1:I"+(p.Footings.Count+1));w.WriteEndElement();w.WriteEndElement();
+                w.WriteEndElement();w.WriteStartElement("autoFilter");w.WriteAttributeString("ref","A1:J"+(Rows(p).Length+1));w.WriteEndElement();w.WriteEndElement();
             }
         }
         static void Part(ZipArchive zip,string name,string body){using(var w=new StreamWriter(zip.CreateEntry(name).Open(),new UTF8Encoding(false)))w.Write(body);}

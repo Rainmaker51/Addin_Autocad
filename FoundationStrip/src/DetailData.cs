@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -18,8 +18,8 @@ namespace FoundationStrip
     public sealed class DetailSettings
     {
         public string TemplateFile {get;set;}="";
-        public bool UseDetailLibrary {get;set;} public string DetailLibraryRoot {get;set;}=""; public string DetailLibraryId {get;set;}
-        public bool AllowDwgFallback {get;set;}=true;
+        public bool UseDetailLibrary {get;set;}=true; public string DetailLibraryRoot {get;set;}=""; public string DetailLibraryId {get;set;}
+        public bool AllowDwgFallback {get;set;}
         public int Columns {get;set;}=3;
         public double Gap {get;set;}=1000;
         public double YardToZero {get;set;}=450;
@@ -43,6 +43,7 @@ namespace FoundationStrip
         public double YardToZero {get;set;} public double YardToBeam {get;set;} public double Spacing {get;set;}
         public double TopLevel {get;set;} public double Lean {get;set;} public double Overhang {get;set;} public int Side {get;set;}
         public int Quantity {get;set;}=1;
+        public PadColumn Pad {get;set;}public bool Sloped {get;set;}=true;
         public SteelProfile Steel {get;set;}public double MainDiameter {get;set;}
         public BrickProfile Brick {get;set;}public bool ShowPileNote {get;set;}public string PileNote {get;set;}
     }
@@ -59,7 +60,7 @@ namespace FoundationStrip
         }
         public static string Unsupported(Footing f)
         {
-            if(f.Group=="pad")return "Chưa có mẫu chi tiết móng đơn.";
+            if(f.Group=="pad")return "Chi tiết MC dùng kho mẫu đã hiệu chuẩn; không dùng DWG dự phòng của móng băng.";
             var s=f.Section;
             if(s==null)return "Thiếu tiết diện.";
             var error=s.Validate();if(error!=null)return error;
@@ -81,7 +82,7 @@ namespace FoundationStrip
         public static List<DetailJob> Create(Project source,DetailSettings settings,IEnumerable<string> selectedIds)
         {
             if(settings==null)throw new InvalidOperationException("Thiếu cấu hình chi tiết.");
-            var ids=new HashSet<string>(selectedIds);var rows=source.Footings.Where(f=>ids.Contains(f.Id)).ToList();
+            var ids=source.ExpandComponents(selectedIds);var rows=source.Footings.Where(f=>ids.Contains(f.Id)).ToList();
             if(rows.Count==0||rows.Count!=ids.Count)throw new InvalidOperationException("Chọn ít nhất một móng còn tồn tại trong bảng.");
             var jobs=new List<DetailJob>();
             foreach(var f in rows){
@@ -96,16 +97,16 @@ namespace FoundationStrip
                 if(string.IsNullOrWhiteSpace(name)||name==".")name="Mong";
                 // Prefix prevents Windows reserved names; ordinal keeps duplicate codes distinct.
                 name="CT-"+(jobs.Count+1).ToString("000",CultureInfo.InvariantCulture)+"-"+name;
-                var steel=f.Brick==null?SelectSteel(settings,f,o):null;var diameter=o?.MainDiameter??steel?.MainDiameter??12;if(diameter<=0||!Finite(diameter))throw new InvalidOperationException("Đường kính thép chủ phải > 0.");
+                var steel=f.Brick==null&&!f.PadOnly?SelectSteel(settings,f,o):null;var diameter=o?.MainDiameter??steel?.MainDiameter??12;if(diameter<=0||!Finite(diameter))throw new InvalidOperationException("Đường kính thép chủ phải > 0.");
                 if(o?.Spacing==null&&steel!=null&&Math.Abs(settings.Spacing-150)<.001)spacing=steel.Spacing;
-                var template=f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge");
+                var template=f.PadOnly?"pad-"+f.Pad.Position:f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge");
                 if(!settings.UseDetailLibrary&&!string.IsNullOrEmpty(f.TypeTemplate)&&f.TypeTemplate!="auto"&&f.TypeTemplate!=template)throw new InvalidOperationException(f.Code+": mẫu của loại không khớp tiết diện / phía lệch; chọn mẫu tự động hoặc đổi loại.");
-                jobs.Add(new DetailJob{FootingId=f.Id,Name=name,Code=f.Code,Template=f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge"),Width=f.BeamOnly?f.Section.Beam:f.Width,Height=f.Section.Height,Edge=f.Section.Edge,Root=f.Section.Root,Length=RoundedLength(f.Length),YardToZero=zero,YardToBeam=beam,Spacing=spacing,TopLevel=level,Lean=f.Stair?100:f.Section.Lean,Overhang=f.Stair?100:f.Section.Overhang,Side=f.Section.Side,Steel=steel,MainDiameter=diameter,Brick=f.Brick==null?null:Codec.Clone(f.Brick),ShowPileNote=settings.ShowPileNote,PileNote=settings.PileNote});
+                jobs.Add(new DetailJob{FootingId=f.Id,Name=name,Code=f.Code,Pad=f.PadOnly?Codec.Clone(f.Pad):null,Sloped=f.Section.Sloped,Template=f.PadOnly?"pad-"+f.Pad.Position:f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge"),Width=f.BeamOnly?f.Section.Beam:f.Width,Height=f.Section.Height,Edge=f.Section.Edge,Root=f.Section.Root,Length=RoundedLength(f.ReportedLength),YardToZero=zero,YardToBeam=beam,Spacing=spacing,TopLevel=level,Lean=f.Stair?100:f.Section.Lean,Overhang=f.Stair?100:f.Section.Overhang,Side=f.Section.Side,Steel=steel,MainDiameter=diameter,Brick=f.Brick==null?null:Codec.Clone(f.Brick),ShowPileNote=settings.ShowPileNote,PileNote=settings.PileNote});
             }
             var result=new List<DetailJob>();var evaluation=new Project{Footings=source.Footings,DetailSettings=settings};
             foreach(var group in jobs.GroupBy(j=>j.Code)){
                 var members=group.ToList();if(members.Count>1&&members.Select(j=>ComponentNaming.Key(evaluation,source.Footings.Single(f=>f.Id==j.FootingId))).Distinct().Count()!=1)throw new InvalidOperationException(group.Key+": các tuyến chung mã có thông số xuất khác nhau. Cập nhật DK/bộ thép và Đánh số lại trên mặt bằng trước.");
-                var job=members[0];job.Quantity=members.Count;job.FootingIds=members.Select(j=>j.FootingId).ToList();result.Add(job);
+                var job=members[0];job.Quantity=members.Select(j=>Project.ComponentId(source.Footings.Single(f=>f.Id==j.FootingId))).Distinct().Count();job.FootingIds=members.Select(j=>j.FootingId).ToList();result.Add(job);
             }
             return result;
         }

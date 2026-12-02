@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,12 +31,30 @@ namespace StructuralDetails.Protocol
             }
         }
         public void Retire(string id,bool retired,int expected){using(var lease=Lease()){var c=Read();if(c.Revision!=expected)throw new InvalidOperationException("Kho vừa đổi; đọc lại.");var t=c.Items.Where(x=>x.Id==id).OrderByDescending(x=>x.Revision).FirstOrDefault()??throw new InvalidOperationException("Mẫu không tồn tại.");t.Retired=retired;c.Revision++;Atomic(CatalogFile,Json.Write(c));}}
+        public List<Template> PublishMaintenance(List<Tuple<Template,string>> updates,List<string> retireIds,int expected,bool tested)
+        {
+            if(!tested)throw new InvalidOperationException("Kiểm thử toàn bộ mẫu gốc trước khi cập nhật kho.");
+            if(updates.Select(x=>x.Item1.Id).Distinct().Count()!=updates.Count||updates.Any(x=>retireIds.Contains(x.Item1.Id)))throw new InvalidOperationException("Trùng ID cập nhật/xóa mẫu.");
+            foreach(var u in updates){u.Item1.Validate();if(!File.Exists(u.Item2))throw new InvalidOperationException("Thiếu DWG đã kiểm thử.");}
+            using(var lease=Lease()){
+                var c=Read();if(c.Revision!=expected)throw new InvalidOperationException("Kho vừa đổi. Chạy lại kiểm tra trước khi bảo trì.");
+                var created=new List<string>();var published=new List<Template>();
+                try{
+                    foreach(var u in updates){var t=Json.Copy(u.Item1);var old=c.Items.Where(x=>x.Id==t.Id).OrderByDescending(x=>x.Revision).FirstOrDefault();t.Code=old?.Code??"CTKC-"+(c.NextCode++).ToString("0000");t.Revision=(old?.Revision??0)+1;t.Retired=false;
+                        var relative="templates/"+t.Id+"/r"+t.Revision.ToString("000000");var directory=Path.GetDirectoryName(InRoot(relative+"/template.dwg"));if(Directory.Exists(directory))throw new InvalidOperationException("Revision đã tồn tại.");Directory.CreateDirectory(directory);created.Add(directory);
+                        t.Asset=relative+"/template.dwg";File.Copy(u.Item2,InRoot(t.Asset));t.AssetHash=HashFile(InRoot(t.Asset));File.WriteAllText(Path.Combine(directory,"preview.json"),Json.Write(t.Preview),new UTF8Encoding(false));t.PreviewHash=HashFile(Path.Combine(directory,"preview.json"));t.SpecHash=null;File.WriteAllText(Path.Combine(directory,"template.json"),Json.Write(t),new UTF8Encoding(false));t.SpecHash=HashFile(Path.Combine(directory,"template.json"));var entry=Json.Copy(t);entry.Preview.Clear();c.Items.Add(entry);published.Add(t);
+                    }
+                    foreach(var id in retireIds){var t=c.Items.Where(x=>x.Id==id).OrderByDescending(x=>x.Revision).FirstOrDefault()??throw new InvalidOperationException("Mẫu cần bỏ không tồn tại.");t.Retired=true;}
+                    c.Revision++;Atomic(CatalogFile,Json.Write(c));return published;
+                }catch{foreach(var directory in created)if(Directory.Exists(directory)&&Path.GetFullPath(directory).StartsWith(Root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))Directory.Delete(directory,true);throw;}
+            }
+        }
         public Template Resolve(Template entry){var c=Read();var current=c.Items.Where(t=>t.Id==entry.Id).OrderByDescending(t=>t.Revision).FirstOrDefault();if(current==null||current.Retired)throw new InvalidOperationException("Mẫu đã ngừng dùng hoặc không còn trong kho.");var actual=c.Items.SingleOrDefault(t=>t.Id==entry.Id&&t.Revision==entry.Revision)??throw new InvalidOperationException("Không tìm thấy phiên bản mẫu.");var path=InRoot(actual.Asset);var directory=Path.GetDirectoryName(path);if(HashFile(path)!=actual.AssetHash||HashFile(Path.Combine(directory,"template.json"))!=actual.SpecHash||HashFile(Path.Combine(directory,"preview.json"))!=actual.PreviewHash)throw new InvalidOperationException("Mẫu đã bị sửa ngoài quản lý. Xuất lại thành phiên bản mới.");var spec=Json.Read<Template>(File.ReadAllText(Path.Combine(directory,"template.json")));if(spec.Id!=actual.Id||spec.Revision!=actual.Revision||spec.AssetHash!=actual.AssetHash)throw new InvalidOperationException("Danh mục và gói mẫu không khớp.");spec.Validate();spec.SpecHash=actual.SpecHash;return spec;}
         public Match Select(Catalog snapshot,Query q)
         {
             var latest=Read();if(latest.LibraryId!=snapshot.LibraryId||latest.Revision!=snapshot.Revision)throw new InvalidOperationException("Kho vừa thay đổi; đọc lại mẫu.");var active=snapshot.Items.GroupBy(t=>t.Id).Select(g=>g.OrderByDescending(t=>t.Revision).First()).Where(t=>!t.Retired);
             if(!string.IsNullOrEmpty(q.TemplateId)){var current=active.SingleOrDefault(t=>t.Id==q.TemplateId)??throw new InvalidOperationException("Mẫu được chọn đã ngừng dùng / không có.");active=q.Revision.HasValue?snapshot.Items.Where(t=>t.Id==current.Id&&t.Revision==q.Revision.Value):new[]{current};}
-            var matches=active.Where(t=>t.Category==q.Category&&(string.IsNullOrEmpty(q.Family)||t.Family==q.Family)&&(t.Form=="any"||t.Form==q.Form)&&Math.Abs(t.BeamWidth-q.BD)<.001&&q.H>=t.MinH&&q.H<t.MaxH&&q.B>=t.MinB&&q.B<=t.MaxB).Select(t=>new{t,exact=Math.Abs(q.B-t.Source["B"])<.001&&(t.Category=="strip"&&!t.ExactH||Math.Abs(q.H-t.Source["H"])<.001)}).Where(v=>(!v.t.ExactB||Math.Abs(q.B-v.t.Source["B"])<.001)&&(!v.t.ExactH||Math.Abs(q.H-v.t.Source["H"])<.001)&&(v.exact||v.t.Fallback)).OrderByDescending(v=>v.exact).ThenBy(v=>Math.Abs(v.t.Source["B"]-q.B)+Math.Abs(v.t.Source["H"]-q.H)).ThenBy(v=>v.t.Code,StringComparer.Ordinal).ToList();
+            var matches=active.Where(t=>t.Category==q.Category&&(string.IsNullOrEmpty(q.Family)||t.Family==q.Family)&&(t.Form=="any"||t.Form==q.Form)&&Math.Abs(t.BeamWidth-q.BD)<.001&&q.H>=t.MinH&&q.H<t.MaxH&&q.B>=t.MinB&&q.B<=t.MaxB).Select(t=>new{t,exact=(t.Category!="pad"||q.L<=0||Math.Abs(q.L-t.Source["L"])<.001&&Math.Abs(q.CX-t.Source["CX"])<.001&&Math.Abs(q.CY-t.Source["CY"])<.001&&(t.Recipe.Kind!="fixed"||q.Parameters==null||q.Parameters.All(p=>t.Source.ContainsKey(p.Key)&&Math.Abs(t.Source[p.Key]-p.Value)<.001)))&&Math.Abs(q.B-t.Source["B"])<.001&&(t.Category=="strip"&&!t.ExactH||Math.Abs(q.H-t.Source["H"])<.001)}).Where(v=>(!v.t.ExactB||Math.Abs(q.B-v.t.Source["B"])<.001)&&(!v.t.ExactH||Math.Abs(q.H-v.t.Source["H"])<.001)&&(v.exact||v.t.Fallback)).OrderByDescending(v=>v.exact).ThenBy(v=>v.t.EffectiveRole=="sized"?0:1).ThenBy(v=>Math.Abs(v.t.Source["B"]-q.B)+Math.Abs(v.t.Source["H"]-q.H)).ThenBy(v=>v.t.Code,StringComparer.Ordinal).ToList();
             if(matches.Count==0)throw new NoCompatibleTemplateException();var hit=matches[0];return new Match{Template=Resolve(hit.t),Exact=hit.exact,Status=hit.exact?"Có mẫu sẵn":"Chưa có mẫu sẵn — tự điều chỉnh"};
         }
         internal static string HashFile(string path){using(var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();}

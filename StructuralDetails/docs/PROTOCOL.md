@@ -1,5 +1,11 @@
 # Structural detail warehouse V1
 
+## Móng đơn từ 0.2.0
+
+`Recipe.Kind=pad`, `Category=pad`, `Family=pad-sloped/pad-flat`, `Form=center/edge/corner`. Sáu mẫu đã hiệu chuẩn có GeometryRevision=4 và PadObjects ánh xạ handles FIELD lưới, dim B và L. Source/Values gồm B, L, H, T, R, CX, CY, SLOPED, YARD0, YARDB; các mốc PY/CROSSX/CROSSY thuộc hiệu chuẩn nguồn. Không áp recipe pad lên DWG chưa hiệu chuẩn. Không đổi ATT/tag ghi chú gốc; số lưới hai chiều theo FIELD, giữ riêng bước đai và bước lưới đế. Đế không vát được chuẩn hóa hình trước khi đăng ký, cùng bố cục ghi chú mẫu vát.
+
+Query mẫu MC đúng kích thước so thêm L, CX, CY và tham số hình/cao độ tương thích. Mẫu gốc vẫn tự kéo trong phạm vi khai báo. Thêm mẫu gốc qua quản lý loại mẫu và bộ thép của kho; consumer chỉ đọc revision/hash bất biến. Những mẫu MC ngoài cấu tạo đã hiệu chuẩn cần recipe tương ứng trước khi tự kéo.
+
 `catalog.json`: Schema=1, LibraryId GUID, Revision, NextCode, lịch sử Items theo Id/Revision. Mỗi revision có DWG riêng, template.json và preview.json tại `templates/<id>/r000001/`. DWG/spec/preview có SHA-256; bản spec không chứa hash của chính nó, hash đó nằm ở catalog. Catalog chỉ giữ metadata gọn; preview đầy đủ nằm trong gói mẫu.
 
 Định danh không phụ thuộc tên người dùng hoặc thứ tự trên DWG gốc. Chụp đối tượng bằng WblockCloneObjects vào database riêng mới tạo, lấy đủ closure FIELD và remap handles vai trò. Giữ nguyên tên định nghĩa gốc; không dùng MangleName. Recipe.GeometryRevision=2 đánh dấu mẫu đăng ký lại bằng engine sửa hatch/thép. File DWG gốc không nằm trên đường đọc runtime sau khi mẫu đã xuất.
