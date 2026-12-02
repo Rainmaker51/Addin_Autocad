@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -75,10 +75,10 @@ namespace FoundationStrip
         internal void StartComponent(string kind){CommitComponentPresets();componentGroups[kind].IsExpanded=true;Preview.Mode=kind=="pad"?"place-pad":kind=="stair"?"draw-stair":"draw-beam";Preview.InvalidateVisual();}
         internal Footing CreateComponent(V a,V b,string kind)
         {
-            var s=ReadComponentPreset(kind);var f=new Footing{A=a,B=b,BeamOnly=kind!="pad",PadOnly=kind=="pad",Stair=kind=="stair",Section=s,Pad=kind=="pad"?ReadPad():new PadColumn(),LeanStart=ComponentNumber(kind,"end"),LeanEnd=ComponentNumber(kind,"end"),LabelOffset=new V(0,s.Width/2+200),DimOffset=new V(0,s.Width/2+500)};AttachDrawType(f);return f;
+            var s=ReadComponentPreset(kind);if(kind!="pad")ApplyInputReference(ref a,ref b,s.Beam);var f=new Footing{A=a,B=b,BeamOnly=kind!="pad",PadOnly=kind=="pad",Stair=kind=="stair",Section=s,Pad=kind=="pad"?ReadPad():new PadColumn(),LeanStart=ComponentNumber(kind,"end"),LeanEnd=ComponentNumber(kind,"end"),LabelOffset=new V(0,s.Width/2+200),DimOffset=new V(0,s.Width/2+500)};AttachDrawType(f);return f;
         }
         internal void AddComponent(V a,V b,string kind){Flush();if(!Change(()=>{var f=CreateComponent(a,b,kind);Draft.Number(f);f.KeepEndpoints=Preview.ExactInput;Draft.Footings.Add(f);}))throw new InvalidOperationException(Status.Text);}
-        internal void AddPad(V center){Flush();var column=ReadPad();double a=ComponentNumber("pad","angle")*Math.PI/180;var direction=new V(Math.Cos(a),Math.Sin(a));if(column.Position!="center")center-=direction.Normal()*((ComponentNumber("pad","b")-column.X)/2*column.SideX);if(column.Position=="corner")center-=direction*((ComponentNumber("pad","length")-column.Y)/2*column.SideY);var d=direction*(ComponentNumber("pad","length")/2);AddComponent(center-d,center+d,"pad");}
+        internal void AddPad(V center){Flush();var column=ReadPad();double a=ComponentNumber("pad","angle")*Math.PI/180;var direction=new V(Math.Cos(a),Math.Sin(a));if(DrawReference>0)center-=direction.Normal()*(column.SideX*column.X/2);if(DrawReference==2)center-=direction*(column.SideY*column.Y/2);if(column.Position!="center")center-=direction.Normal()*((ComponentNumber("pad","b")-column.X)/2*column.SideX);if(column.Position=="corner")center-=direction*((ComponentNumber("pad","length")-column.Y)/2*column.SideY);var d=direction*(ComponentNumber("pad","length")/2);AddComponent(center-d,center+d,"pad");}
         internal bool ExtendSelected(bool total)
         {
             var f=One();double amount;if(!double.TryParse(extendAmount.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out amount)&&!double.TryParse(extendAmount.Text,NumberStyles.Float,CultureInfo.CurrentCulture,out amount))throw new InvalidOperationException("Nhập số mm hợp lệ.");return Change(()=>ResizeEnd(f,extendEnd.SelectedIndex,extendDirection.SelectedIndex,amount,total),false);

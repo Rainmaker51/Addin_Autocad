@@ -107,7 +107,7 @@ namespace FoundationStrip
     public sealed class Binding
     { public string SourceId {get;set;} public string Kind {get;set;} public string Id {get;set;} public string Name {get;set;} public string Code {get;set;} [ScriptIgnore] public string Details {get;set;} public override string ToString()=>Code+" · "+Name; }
     public sealed class OutputRef
-    { public string Handle {get;set;} public string Signature {get;set;} public string FootingId {get;set;} public string Role {get;set;} public string GeneratedKey {get;set;} }
+    { public string Handle {get;set;} public string Signature {get;set;} public string GeometrySignature {get;set;} public string FootingId {get;set;} public string Role {get;set;} public string GeneratedKey {get;set;} }
     public sealed partial class Project
     {
         public int Schema {get;set;}=9;
@@ -131,12 +131,14 @@ namespace FoundationStrip
         public List<Section> Types {get;set;}=new List<Section>();
         public List<DesignType> DesignTypes {get;set;}=new List<DesignType>();
         public Dictionary<string,string> DrawTypeIds {get;set;}=new Dictionary<string,string>();
+        public string LastImportGroup {get;set;}
         public List<BackgroundLine> Background {get;set;}=new List<BackgroundLine>();
         public AxisPlan Grid {get;set;}
         public Dictionary<string,Binding> Bindings {get;set;}=new Dictionary<string,Binding>();
         public string GeometryReference {get;set;}public string GeometryDefinition {get;set;}
         public List<OutputRef> Outputs {get;set;}=new List<OutputRef>();
         public V Origin {get;set;}
+        public V GeometryAnchor {get;set;}
         public bool Placed {get;set;}
         public double Scale {get;set;}=50;
         public bool ShowDim {get;set;} public bool ShowLabel {get;set;}=true; public bool ShowLean {get;set;}=true; public bool ShowSlope {get;set;}=true;
@@ -146,7 +148,7 @@ namespace FoundationStrip
         public void Number(Footing f){if(string.IsNullOrEmpty(f.Code)){do{f.Code=f.Brick!=null?"MG-"+(NextBrickNumber++).ToString("00"):f.PadOnly?"MC-"+(NextPadNumber++).ToString("00"):f.Stair?(NextStairNumber++==1?"DM-CT":"DM-CT-"+(NextStairNumber-1).ToString("00")):f.BeamOnly?"DM-"+(NextBeamNumber++).ToString("00"):"MB-"+(NextNumber++).ToString("00");}while(Footings.Any(x=>x!=f&&x.Code==f.Code));}}
         public void Normalize()
         {
-            ShowDim=false;
+            ShowDim=false;RepeatLabels.RemoveAll(l=>!Footings.Any(f=>f.Id==l.FootingId));
             foreach(var f in Footings.Where(f=>f.Brick!=null)){f.Brick.Validate();f.Section.Level=f.Brick.Level;f.Section.Side=f.Brick.Template==2?0:(f.BrickFlipped?1:-1);f.Section.Width=f.Brick.Width;f.Section.Beam=f.Brick.Beam;f.Section.Height=f.Brick.Height;f.Section.Lean=f.Brick.Lean;f.Section.Overhang=f.Brick.Overhang;f.Section.Sloped=false;f.Section.Edge=f.Section.Root=Math.Min(f.Brick.Height,f.Brick.Courses.Last().Height);}
             foreach(var f in Footings.Where(f=>f.BeamOnly)){var s=f.Section;s.Width=s.Beam;s.Sloped=false;s.Edge=s.Root=Math.Min(s.Edge,s.Height);f.StartExtra=f.EndExtra=0;}
             foreach(var f in Footings.Where(f=>f.PadOnly)){var s=f.Section;s.Side=0;if(!s.Sloped)s.Edge=s.Root=s.Height;f.StartExtra=f.EndExtra=0;}
@@ -206,7 +208,7 @@ namespace FoundationStrip
             var errors=new List<string>();
             ValidateMergedComponents(errors);
             foreach(var f in Footings){if(f.PadOnly){try{f.Pad.Validate(f.Width,f.Length);}catch(Exception ex){errors.Add(f.Code+": "+ex.Message);}}var e=f.Section.Validate();if(e!=null)errors.Add(f.Code+": "+e);if(f.Length<1||new[]{f.A.X,f.A.Y,f.B.X,f.B.Y,f.StartExtra,f.EndExtra,f.LeanStart,f.LeanEnd}.Any(x=>double.IsNaN(x)||double.IsInfinity(x))||Math.Min(Math.Min(f.StartExtra,f.EndExtra),Math.Min(f.LeanStart,f.LeanEnd))<0)errors.Add(f.Code+": tuyến/độ nhô không hợp lệ.");}
-            foreach(var group in Footings.GroupBy(f=>f.Code).Where(g=>g.Count()>1)){try{if((group.Select(ComponentId).Distinct().Count()!=1&&(!SharedNaming||group.Any(f=>f.Group!="strip"&&!f.BeamOnly&&!f.PadOnly)))||group.Select(f=>ComponentNaming.Key(this,f)).Distinct().Count()!=1)errors.Add("Mã "+group.Key+": trùng mã nhưng khác cấu tạo / L / thép.");}catch(Exception ex){errors.Add(ex.Message);}}
+            foreach(var group in Footings.GroupBy(f=>f.Code).Where(g=>g.Count()>1)){try{if((group.Select(ComponentId).Distinct().Count()!=1&&!SharedNaming)||group.Select(f=>ComponentNaming.Key(this,f)).Distinct().Count()!=1)errors.Add("Mã "+group.Key+": trùng mã nhưng khác cấu tạo / L / thép.");}catch(Exception ex){errors.Add(ex.Message);}}
             if(Scale<=0||double.IsNaN(Scale)||double.IsInfinity(Scale))errors.Add("Tỷ lệ phải > 0.");
             for(int i=0;i<Footings.Count;i++)for(int j=i+1;j<Footings.Count;j++){
                 var a=Footings[i];var b=Footings[j];if(a.Length<1||b.Length<1||a.PadOnly||b.PadOnly||a.Group!=b.Group||a.Section.Level!=b.Section.Level)continue;

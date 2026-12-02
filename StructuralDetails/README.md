@@ -1,4 +1,6 @@
-# Thư viện chi tiết kết cấu — StructuralDetails 0.2.0
+# Thư viện chi tiết kết cấu — StructuralDetails 0.3.0
+
+0.3.0: [Nhãn mặt bằng cấu kiện](docs/RELEASE-0.3.0.md). Quản lý mẫu block ATT riêng theo nhóm trong cùng kho kết cấu, tách khỏi danh mục mặt cắt và QA. Đăng ký/cập nhật từ CAD, mở bản sao, đổi tên giữ ID/hình và ngừng dùng/khôi phục. Dùng cùng FoundationStrip 0.17.0.
 
 0.2.0 dùng cùng FoundationStrip 0.14.0: thêm recipe móng đơn `pad`, ba vị trí cột tâm/mép/góc và sáu mẫu gốc đế vát/không vát. Kéo độc lập B/L/H và kích thước cột, giữ ATT/FIELD/ghi chú và biên hatch. Lưới đế A150 độc lập đai cột A100; số thanh đồng bộ FIELD và hình, gồm kích thước lẻ. Mẫu đúng kích thước MC khóa thêm L và kích thước cột khi chọn. Kho được bổ sung sáu mẫu, giữ nguyên 16 mẫu gốc cũ và lịch sử 76 mẫu ngừng dùng. Gói candidate không tự kích hoạt trong Manager.
 

@@ -92,7 +92,7 @@ public sealed class Smoke
             PlanTests.Run(passes);
             DetailTests.Run(root,passes);
             LibraryInsertionTests.Run(root,passes);LibraryInsertionTests.Run(root,passes,"merged");LibraryInsertionTests.Run(root,passes,"mc");LibraryInsertionTests.Mixed(root,passes);
-            IndependentLibraryTests.Run(root,passes);
+            IndependentLibraryTests.Run(root,passes);UpdateTests.Run(root,app,bindings,passes);Release16Tests.Run(app,bindings,passes);Release17Tests.Run(root,app,bindings,passes);
             File.WriteAllText(log,string.Join(Environment.NewLine,passes));
         }catch(Exception e){File.WriteAllText(log,string.Join(Environment.NewLine,passes)+Environment.NewLine+"FAIL "+e);}
     }

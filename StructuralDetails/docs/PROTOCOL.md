@@ -1,5 +1,11 @@
 # Structural detail warehouse V1
 
+## Plan annotation catalog from 0.3.0
+
+Plan annotations use a separate `annotations/catalog.json`, schema 1, tied to the enclosing structural warehouse LibraryId. They never enter the section detail catalog or QA catalog. Each stable template ID has immutable `annotations/templates/<id>/rNNNNNN/template.dwg` and `template.json`, SHA-256 asset/spec hashes, group, original block name/handle, display ATT and prototype leader vectors. Supported groups: strip, beam, stair, brick and pad.
+
+Batch publication checks the expected catalog revision, takes an exclusive write lock and atomically replaces the catalog after assets are complete. Rename publishes a new revision with identical asset bytes; retirement keeps history. Resolution validates paths, identity, revision and hashes. Consumers preserve the block name and internal attribute layers, fill only TCK/TD/CD and retain self-referencing display FIELDs. Exported annotations are independent snapshots, outside managed footing outputs.
+
 ## Móng đơn từ 0.2.0
 
 `Recipe.Kind=pad`, `Category=pad`, `Family=pad-sloped/pad-flat`, `Form=center/edge/corner`. Sáu mẫu đã hiệu chuẩn có GeometryRevision=4 và PadObjects ánh xạ handles FIELD lưới, dim B và L. Source/Values gồm B, L, H, T, R, CX, CY, SLOPED, YARD0, YARDB; các mốc PY/CROSSX/CROSSY thuộc hiệu chuẩn nguồn. Không áp recipe pad lên DWG chưa hiệu chuẩn. Không đổi ATT/tag ghi chú gốc; số lưới hai chiều theo FIELD, giữ riêng bước đai và bước lưới đế. Đế không vát được chuẩn hóa hình trước khi đăng ký, cùng bố cục ghi chú mẫu vát.

@@ -14,6 +14,8 @@ namespace FoundationStrip
     internal sealed class RoleSpec {internal string Role,Kind,Label;internal RoleSpec(string role,string kind,string label){Role=role;Kind=kind;Label=label;}}
     internal static class Library
     {
+        internal static readonly RoleSpec[] AnnotationSpecs={new RoleSpec("note-block","layers","Layer xuất block ATT"),new RoleSpec("note-leader","layers","Layer nét chỉ Polyline (rộng 30 mm)")};
+        internal static IEnumerable<RoleSpec> AllSpecs=>Specs.Concat(AnnotationSpecs);
         internal static readonly RoleSpec[] Specs={new RoleSpec("centerline","layers","Layer tim dầm"),new RoleSpec("beam","layers","Layer dầm móng"),new RoleSpec("base","layers","Layer đế móng"),new RoleSpec("lean","layers","Layer bê tông lót"),new RoleSpec("slope","layers","Layer đường vát"),new RoleSpec("annotation","layers","Layer mã / bảng"),new RoleSpec("dimension","layers","Layer dim"),new RoleSpec("text","texts","Text style"),new RoleSpec("dimstyle","dims","Dim style")};
         internal static string AppRoot()
         {
@@ -36,7 +38,7 @@ namespace FoundationStrip
             var file=SettingsPath();var p=File.Exists(file)?JObject.Parse(File.ReadAllText(file)):new JObject{["SchemaVersion"]=1,["Revision"]=0,["SourceId"]="ISO_QUANGANH",["Bindings"]=new JObject()};
             if((int?)p["SchemaVersion"]!=1||(int?)p["Revision"]==null||(int)p["Revision"]<0||!(p["Bindings"] is JObject))throw new InvalidOperationException("Schema cấu hình kho không được hỗ trợ.");return p;
         }
-        internal static Dictionary<string,Binding> Current(JObject settings)=>((JObject)settings["Bindings"]).Properties().Where(p=>Specs.Any(s=>s.Role==p.Name)).ToDictionary(p=>p.Name,p=>p.Value.ToObject<Binding>());
+        internal static Dictionary<string,Binding> Current(JObject settings)=>((JObject)settings["Bindings"]).Properties().Where(p=>AllSpecs.Any(s=>s.Role==p.Name)).ToDictionary(p=>p.Name,p=>p.Value.ToObject<Binding>());
         internal static void SaveSettings(Dictionary<string,Binding> bindings,int revision)
         {
             ValidateBindings(bindings);var snapshot=LibraryReader.Open(AppRoot()).Read();snapshot.ResolveResources(bindings.Values.Select(Key));var file=SettingsPath();Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -53,10 +55,12 @@ namespace FoundationStrip
             public void Dispose(){}
             internal void Verify()=>Snapshot.VerifyUnchanged();
         }
-        internal static Resolved Import(Database db,Transaction tx,Dictionary<string,Binding> bindings,string applicationRoot=null)
+        internal static Resolved Import(Database db,Transaction tx,Dictionary<string,Binding> bindings,string applicationRoot=null)=>ImportRoles(db,tx,bindings,Specs,applicationRoot);
+        internal static Resolved ImportAnnotations(Database db,Transaction tx,Dictionary<string,Binding> bindings,string applicationRoot=null)=>ImportRoles(db,tx,bindings,AnnotationSpecs,applicationRoot);
+        static Resolved ImportRoles(Database db,Transaction tx,Dictionary<string,Binding> bindings,RoleSpec[] roles,string applicationRoot)
         {
-            ValidateBindings(bindings);var snapshot=LibraryReader.Open(applicationRoot??AppRoot()).Read();var resolved=snapshot.ResolveResources(bindings.Values.Select(Key));var result=new Resolved{Snapshot=snapshot};
-            foreach(var spec in Specs){var binding=bindings[spec.Role];var asset=resolved.First(r=>r.Key.SourceId==binding.SourceId&&r.Key.Kind==binding.Kind&&r.Key.Id==binding.Id);
+            foreach(var role in roles)if(!bindings.TryGetValue(role.Role,out var chosen)||chosen==null||chosen.Kind!=role.Kind)throw new InvalidOperationException("Chọn "+role.Label+" trong Tài nguyên CAD.");var snapshot=LibraryReader.Open(applicationRoot??AppRoot()).Read();var resolved=snapshot.ResolveResources(roles.Select(s=>Key(bindings[s.Role])));var result=new Resolved{Snapshot=snapshot};
+            foreach(var spec in roles){var binding=bindings[spec.Role];var asset=resolved.First(r=>r.Key.SourceId==binding.SourceId&&r.Key.Kind==binding.Kind&&r.Key.Id==binding.Id);
                 using(var source=new Database(false,true)){
                     source.ReadDwgFile(asset.SourceFile,FileOpenMode.OpenForReadAndAllShare,false,null);
                     using(var read=source.TransactionManager.StartOpenCloseTransaction()){

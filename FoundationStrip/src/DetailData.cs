@@ -37,6 +37,7 @@ namespace FoundationStrip
         public string Name {get;set;}
         public string Code {get;set;}
         public string Template {get;set;}
+        public string Group {get;set;}
         public string LibraryJobJson {get;set;}
         public double Width {get;set;} public double Height {get;set;}
         public double Edge {get;set;} public double Root {get;set;} public double Length {get;set;}
@@ -88,7 +89,7 @@ namespace FoundationStrip
             foreach(var f in rows){
                 var error=settings.UseDetailLibrary?f.Section.Validate():Unsupported(f);if(error!=null)throw new InvalidOperationException(f.Code+": "+error);
                 DetailOverride o=null;settings.Overrides?.TryGetValue(f.Id,out o);
-                var zero=o?.YardToZero??settings.YardToZero;var beam=o?.YardToBeam??settings.YardToBeam;var spacing=o?.Spacing??(f.Stair?200:settings.Spacing);
+                var zero=o?.YardToZero??settings.YardToZero;var beam=o?.YardToBeam??settings.YardToBeam;var spacing=o?.Spacing??(f.Stair?200:150);
                 var level=PlanTop(settings,f);
                 if(!f.BeamOnly&&f.Brick==null&&(o?.TopLevel!=null||Math.Abs(f.Section.Level)>.001))beam=-zero-level;
                 if(!Finite(zero)||!Finite(beam)||!Finite(spacing)||!Finite(level)||(!f.BeamOnly&&f.Brick==null&&(zero<=100||beam<=0||f.Width/spacing>2000))||spacing<=0||f.Length/spacing>200000)
@@ -98,10 +99,10 @@ namespace FoundationStrip
                 // Prefix prevents Windows reserved names; ordinal keeps duplicate codes distinct.
                 name="CT-"+(jobs.Count+1).ToString("000",CultureInfo.InvariantCulture)+"-"+name;
                 var steel=f.Brick==null&&!f.PadOnly?SelectSteel(settings,f,o):null;var diameter=o?.MainDiameter??steel?.MainDiameter??12;if(diameter<=0||!Finite(diameter))throw new InvalidOperationException("Đường kính thép chủ phải > 0.");
-                if(o?.Spacing==null&&steel!=null&&Math.Abs(settings.Spacing-150)<.001)spacing=steel.Spacing;
+                if(o?.Spacing==null&&steel!=null)spacing=steel.Spacing;
                 var template=f.PadOnly?"pad-"+f.Pad.Position:f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge");
                 if(!settings.UseDetailLibrary&&!string.IsNullOrEmpty(f.TypeTemplate)&&f.TypeTemplate!="auto"&&f.TypeTemplate!=template)throw new InvalidOperationException(f.Code+": mẫu của loại không khớp tiết diện / phía lệch; chọn mẫu tự động hoặc đổi loại.");
-                jobs.Add(new DetailJob{FootingId=f.Id,Name=name,Code=f.Code,Pad=f.PadOnly?Codec.Clone(f.Pad):null,Sloped=f.Section.Sloped,Template=f.PadOnly?"pad-"+f.Pad.Position:f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge"),Width=f.BeamOnly?f.Section.Beam:f.Width,Height=f.Section.Height,Edge=f.Section.Edge,Root=f.Section.Root,Length=RoundedLength(f.ReportedLength),YardToZero=zero,YardToBeam=beam,Spacing=spacing,TopLevel=level,Lean=f.Stair?100:f.Section.Lean,Overhang=f.Stair?100:f.Section.Overhang,Side=f.Section.Side,Steel=steel,MainDiameter=diameter,Brick=f.Brick==null?null:Codec.Clone(f.Brick),ShowPileNote=settings.ShowPileNote,PileNote=settings.PileNote});
+                jobs.Add(new DetailJob{Group=f.Group,FootingId=f.Id,Name=name,Code=f.Code,Pad=f.PadOnly?Codec.Clone(f.Pad):null,Sloped=f.Section.Sloped,Template=f.PadOnly?"pad-"+f.Pad.Position:f.Brick!=null?"brick"+f.Brick.Template:f.Stair?"stair":f.BeamOnly?(Math.Abs(f.Section.Beam-300)<.001?"beam30":"beam22"):(f.Section.Side==0?"center":"edge"),Width=f.BeamOnly?f.Section.Beam:f.Width,Height=f.Section.Height,Edge=f.Section.Edge,Root=f.Section.Root,Length=RoundedLength(f.ReportedLength),YardToZero=zero,YardToBeam=beam,Spacing=spacing,TopLevel=level,Lean=f.Stair?100:f.Section.Lean,Overhang=f.Stair?100:f.Section.Overhang,Side=f.Section.Side,Steel=steel,MainDiameter=diameter,Brick=f.Brick==null?null:Codec.Clone(f.Brick),ShowPileNote=settings.ShowPileNote,PileNote=settings.PileNote});
             }
             var result=new List<DetailJob>();var evaluation=new Project{Footings=source.Footings,DetailSettings=settings};
             foreach(var group in jobs.GroupBy(j=>j.Code)){

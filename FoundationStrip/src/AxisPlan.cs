@@ -48,6 +48,7 @@ namespace FoundationStrip
         }
         public void ValidateBoundary(List<V> polygon)
         {
+            polygon=SnapBoundary(polygon);
             if(polygon.Count<3||polygon.Any(p=>double.IsNaN(p.X)||double.IsNaN(p.Y)||double.IsInfinity(p.X)||double.IsInfinity(p.Y)))throw new InvalidOperationException("Đường bao không hợp lệ.");
             for(int i=0;i<polygon.Count;i++){
                 var a=polygon[i];var b=polygon[(i+1)%polygon.Count];if((b-a).Length<1)throw new InvalidOperationException("Cạnh đường bao quá ngắn.");
@@ -56,10 +57,23 @@ namespace FoundationStrip
             }
             double area=0;for(int i=0;i<polygon.Count;i++)area+=polygon[i].Cross(polygon[(i+1)%polygon.Count]);if(Math.Abs(area)<1)throw new InvalidOperationException("Đường bao không có diện tích.");
         }
+        public List<V> SnapBoundary(List<V> polygon)
+        {
+            if(polygon==null||polygon.Count<3||polygon.Any(p=>double.IsNaN(p.X)||double.IsInfinity(p.X)||double.IsNaN(p.Y)||double.IsInfinity(p.Y)))throw new InvalidOperationException("Đường bao không hợp lệ.");
+            double area=0;for(int i=0;i<polygon.Count;i++)area+=polygon[i].Cross(polygon[(i+1)%polygon.Count]);if(Math.Abs(area)<1)throw new InvalidOperationException("Đường bao không có diện tích.");
+            var chosen=new List<GridAxis>();
+            for(int i=0;i<polygon.Count;i++){
+                var a=polygon[i];var b=polygon[(i+1)%polygon.Count];if((b-a).Length<1)throw new InvalidOperationException("Cạnh đường bao quá ngắn.");var dir=(b-a).Unit();var inward=dir.Normal()*(area>0?1:-1);
+                var options=Axes.Select(axis=>new{Axis=axis,D1=(axis.A-a).Dot(inward),D2=(axis.B-a).Dot(inward),Parallel=Math.Abs(dir.Cross((axis.B-axis.A).Unit()))}).Where(x=>x.Parallel<1e-6&&x.D1>=-.02&&x.D1<=110.02&&Math.Abs(x.D1-x.D2)<.02).OrderBy(x=>Math.Abs(x.D1)).ToList();
+                if(options.Count==0){var nearest=Axes.Where(axis=>Math.Abs(dir.Cross((axis.B-axis.A).Unit()))<1e-4).OrderBy(axis=>Math.Abs((axis.A-a).Dot(inward))).FirstOrDefault();string detail=nearest==null?"Không có trục cùng hướng.":"Gần trục "+nearest.Label+", lệch "+Math.Abs((nearest.A-a).Dot(inward)).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" mm"+((nearest.A-a).Dot(inward)<-.02?" vào trong":" ra ngoài")+".";throw new InvalidOperationException("Cạnh đường bao "+(i+1)+": "+detail+" Cho phép trùng tim hoặc lệch ra ngoài tối đa 110 mm.");}
+                if(options.Count>1&&Math.Abs(options[0].D1-options[1].D1)<.02&&Math.Abs((options[0].Axis.A-options[1].Axis.A).Cross(dir))>.02)throw new InvalidOperationException("Cạnh "+(i+1)+" gần nhiều trục, chọn lại đường bao.");chosen.Add(options[0].Axis);
+            }
+            var result=new List<V>();for(int i=0;i<chosen.Count;i++){var a=chosen[(i+chosen.Count-1)%chosen.Count];var b=chosen[i];var u=a.B-a.A;var v=b.B-b.A;double den=u.Cross(v);if(Math.Abs(den)<1e-9){var vertex=polygon[i];result.Add(b.A+v*((vertex-b.A).Dot(v)/v.Dot(v)));}else result.Add(a.A+u*((b.A-a.A).Cross(v)/den));}return result;
+        }
         public List<Footing> Generate(Section edge,Section middle,double faceX,double faceY)
         {
             if(edge.Validate()!=null||middle.Validate()!=null||faceX<0||faceY<0||double.IsNaN(faceX)||double.IsNaN(faceY)||double.IsInfinity(faceX)||double.IsInfinity(faceY))throw new InvalidOperationException("Kiểm tra tiết diện và khoảng cách từ trục tới mép ngoài cột.");
-            var polygon=Boundary.Count>0?Boundary:DefaultBoundary();ValidateBoundary(polygon);var result=new List<Footing>();
+            var polygon=SnapBoundary(Boundary.Count>0?Boundary:DefaultBoundary());ValidateBoundary(polygon);var result=new List<Footing>();
             foreach(var axis in Axes){var direction=(axis.B-axis.A).Unit();var normal=direction.Normal();
                 var nodes=Nodes(axis);if(nodes.Count<2)continue;var coordinates=nodes.Select(p=>(p-axis.A).Dot(direction)).ToList();
                 double lo=coordinates.Min(),hi=coordinates.Max();

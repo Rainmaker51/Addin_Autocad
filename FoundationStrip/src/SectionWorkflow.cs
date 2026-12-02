@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -16,8 +16,12 @@ namespace FoundationStrip
         readonly TextBlock selectionSummary=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};
         readonly TextBox contextLevel=new TextBox(),contextLocation=new TextBox();
         readonly ComboBox contextSide=new ComboBox{ItemsSource=new[]{"Cân / lót hai bên","Mở trái / lót trái","Mở phải / lót phải"}};
+        readonly ComboBox brickOpenSide=new ComboBox{ItemsSource=new[]{"Mở trái","Mở phải"}};
+        StackPanel brickOpenContainer;
         bool contextLoading;
         string drawGroup="strip";
+        internal int DrawReference;
+        internal string ImportGroup;
         bool selectingType,extendedColumns;
         void BuildPlanHeader(StackPanel heading)
         {
@@ -39,6 +43,8 @@ namespace FoundationStrip
             TextSearch.SetTextPath(selectedType,"Name");
             form.Children.Add(new TextBlock{Text="Loại tiết diện đang chọn",Margin=new Thickness(0,4,0,6)});form.Children.Add(selectedType);form.Children.Add(selectionSummary);
             var context=new AdaptiveFields();context.Add("Cao độ đỉnh (mm)",contextLevel);context.Add("Vị trí dầm / phía lót",contextSide);context.Add("Vị trí / trục",contextLocation);form.Children.Add(context);
+            brickOpenContainer=new StackPanel{Visibility=Visibility.Collapsed};brickOpenContainer.Children.Add(new TextBlock{Text="Phía mở móng gạch (theo đầu → cuối)"});brickOpenContainer.Children.Add(brickOpenSide);form.Children.Add(brickOpenContainer);
+            brickOpenSide.SelectionChanged+=(s,e)=>{if(contextLoading||loading||brickOpenSide.SelectedIndex<0)return;var rows=Selected().Where(f=>f.Brick!=null&&f.Brick.Template!=2).ToList();int target=brickOpenSide.SelectedIndex==0?1:-1;Change(()=>{foreach(var f in rows){if(f.Section.Side!=target)Draft.FlipBrick(new[]{f.Id});}});};
             contextLevel.LostKeyboardFocus+=(s,e)=>CommitContextField("level",contextLevel.Text);
             contextLocation.LostKeyboardFocus+=(s,e)=>CommitContextField("location",contextLocation.Text);
             contextSide.SelectionChanged+=(s,e)=>{if(!contextLoading&&contextSide.SelectedIndex>=0)CommitContextField("side",contextSide.SelectedIndex.ToString(CultureInfo.InvariantCulture));};
@@ -107,18 +113,35 @@ namespace FoundationStrip
             else{var s=group=="strip"?ReadSection():group=="beam"?Draft.BeamPreset:group=="stair"?Draft.StairPreset:Draft.PadPreset;Draft.DesignTypes.Add(new DesignType{Group=group,Name=s.Name,Section=s.Copy(),PadLength=group=="pad"?(double?)Draft.PadLength:null,LeanStart=group=="strip"?100:group=="pad"?Draft.PadLeanEnd:group=="beam"?Draft.BeamLeanEnd:Draft.StairLeanEnd,LeanEnd=group=="strip"?100:group=="pad"?Draft.PadLeanEnd:group=="beam"?Draft.BeamLeanEnd:Draft.StairLeanEnd});}
             Dirty=true;Refresh();
         }
-        internal void ChooseDrawType(string group,bool cad=false)
+        internal void ChooseDrawType(string group,bool cad=false,bool importing=false)
         {
             Flush();EnsureDrawTypes(group);
             var body=new StackPanel{Margin=new Thickness(14)};var win=new Window{Title="Chọn loại để vẽ · "+Schedule.SheetName(group),Width=540,MaxHeight=780,SizeToContent=SizeToContent.Height,Resources=Resources,Background=Background,Foreground=Foreground,FontFamily=FontFamily,FontSize=13,Content=new ScrollViewer{Content=body},WindowStartupLocation=WindowStartupLocation.CenterScreen};
             body.Children.Add(new TextBlock{Text="Tìm loại theo tên / kích thước"});var search=new TextBox();body.Children.Add(search);
             var list=new ListBox{ItemTemplate=NamedTemplate(),MinHeight=100,MaxHeight=200};body.Children.Add(list);
             var cross=new SectionPreview();body.Children.Add(cross);var info=new TextBlock{TextWrapping=TextWrapping.Wrap};body.Children.Add(info);
+            var reference=new ComboBox{ItemsSource=group=="pad"?new[]{"Tim cột","Mép cột theo B","Góc cột"}:new[]{"Tim dầm / giằng","Mép trái dầm / giằng","Mép phải dầm / giằng"},SelectedIndex=0};body.Children.Add(new TextBlock{Text=group=="pad"?"Điểm đặt hình (không thay vị trí cột trên móng)":"Đường nhập theo · trái/phải theo điểm đầu → cuối"});body.Children.Add(reference);
+            var referenceHint=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,5)};body.Children.Add(referenceHint);reference.SelectionChanged+=(s,e)=>referenceHint.Text=reference.SelectedIndex==0?"Đường bạn chọn là tim; hình bố trí đều theo tiết diện.":"Mép được chọn bám đường vẽ; tim dịch nửa rộng dầm về phía đối diện. Phía mở đế/lót giữ theo thông số.";
+            var guide=new ReferenceGuide{Pad=group=="pad"};body.Children.Add(guide);reference.SelectionChanged+=(s,e)=>{guide.Reference=reference.SelectedIndex;guide.InvalidateVisual();};
             Action refresh=()=>{string query=search.Text.Trim();list.ItemsSource=Draft.DesignTypes.Where(t=>t.Group==group&&(query.Length==0||(t.Name+" "+t.Section.Width+" "+t.Section.Beam+" "+t.Section.Height).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0)).OrderByDescending(t=>Draft.DrawTypeIds.ContainsKey(group)&&Draft.DrawTypeIds[group]==t.Id).ThenBy(t=>t.Name).ToList();list.SelectedIndex=list.Items.Count==0?-1:0;};
-            list.SelectionChanged+=(s,e)=>{var t=list.SelectedItem as DesignType;cross.Visibility=t==null?Visibility.Collapsed:Visibility.Visible;if(t==null){info.Text="Không có loại phù hợp. Tạo loại mới hoặc đổi nội dung tìm.";return;}cross.Section=t.Section;cross.Brick=t.Brick;cross.BeamOnly=group=="beam"||group=="stair";cross.PadOnly=group=="pad";cross.InvalidateVisual();info.Text=Schedule.SheetName(group)+" · "+t.Name+"\nB="+t.Section.Width+" · Dầm "+t.Section.Beam+"×"+t.Section.Height+" mm"+(group=="pad"?" · L="+(t.PadLength??Draft.PadLength):"")+"\nLót "+t.Section.Lean+" · nhô cạnh "+t.Section.Overhang+" mm\nBộ thép: "+(Draft.DetailSettings.SteelProfiles.FirstOrDefault(x=>x.Id==t.SteelId)?.Name??"Tự động theo mẫu / H");};search.TextChanged+=(s,e)=>refresh();
+            list.SelectionChanged+=(s,e)=>{var t=list.SelectedItem as DesignType;cross.Visibility=t==null?Visibility.Collapsed:Visibility.Visible;if(t==null){info.Text="Không có loại phù hợp. Tạo loại mới hoặc đổi nội dung tìm.";return;}cross.Section=t.Section;cross.Brick=t.Brick;cross.BeamOnly=group=="beam"||group=="stair";cross.PadOnly=group=="pad";cross.Pad=t.Pad??new PadColumn();cross.InvalidateVisual();info.Text=Schedule.SheetName(group)+" · "+t.Name+"\nB="+t.Section.Width+" · Dầm "+t.Section.Beam+"×"+t.Section.Height+" mm"+(group=="pad"?" · L="+(t.PadLength??Draft.PadLength):"")+"\nLót "+t.Section.Lean+" · nhô cạnh "+t.Section.Overhang+" mm\nBộ thép: "+(Draft.DetailSettings.SteelProfiles.FirstOrDefault(x=>x.Id==t.SteelId)?.Name??"Tự động theo mẫu / H");};search.TextChanged+=(s,e)=>refresh();
             var buttons=new WrapPanel{Margin=new Thickness(0,12,0,0)};body.Children.Add(buttons);
-            Action<bool> start=onCad=>{var t=list.SelectedItem as DesignType;if(t==null)throw new InvalidOperationException("Chọn loại tiết diện trước khi vẽ.");CommitTable();Preview.Selected.Clear();List.SelectedItems.Clear();UseDrawType(t);Preview.Mode=group=="strip"?"draw":group=="pad"?"place-pad":group=="brick"?"draw-brick":group=="stair"?"draw-stair":"draw-beam";Preview.InvalidateVisual();UpdateSelectionEditor();win.Close();if(onCad)Request(group=="strip"?"points":group=="pad"?"pad-point":group=="brick"?"brick-points":group=="stair"?"stair-points":"beam-points");};
-            Button(buttons,"Vẽ trên preview",()=>start(false),!cad);Button(buttons,"Chọn điểm CAD",()=>start(true),cad);Button(buttons,"Tạo loại mới",()=>{EditDesignType(NewDesignType(group),false);refresh();});Button(buttons,"Hủy",()=>win.Close());refresh();win.ShowDialog();
+            Action<bool> start=onCad=>{var t=list.SelectedItem as DesignType;if(t==null)throw new InvalidOperationException("Chọn loại tiết diện trước khi vẽ.");CommitTable();Preview.Selected.Clear();List.SelectedItems.Clear();UseDrawType(t);DrawReference=reference.SelectedIndex;InputEdge=false;Preview.Mode=group=="strip"?"draw":group=="pad"?"place-pad":group=="brick"?"draw-brick":group=="stair"?"draw-stair":"draw-beam";Preview.InvalidateVisual();UpdateSelectionEditor();win.Close();if(importing){ImportGroup=group;Request("import");}else if(onCad&&group=="pad")Request("pad-point");};
+            Button(buttons,importing?"Chọn tuyến trong CAD":"Vẽ trên preview",()=>start(false),true);Button(buttons,"Tạo loại mới",()=>{EditDesignType(NewDesignType(group),false);refresh();});Button(buttons,"Hủy",()=>win.Close());refresh();win.ShowDialog();
+        }
+        void ChooseImportType()
+        {
+            var panel=new StackPanel{Margin=new Thickness(12)};var group=new ComboBox{ItemsSource=new[]{"Móng băng","Móng gạch","Dầm móng","Dầm chân thang"},SelectedIndex=Array.IndexOf(new[]{"strip","brick","beam","stair"},Draft.LastImportGroup??ImportGroup??"strip")};if(group.SelectedIndex<0)group.SelectedIndex=0;panel.Children.Add(new TextBlock{Text="Chọn nhóm cấu kiện lấy từ tuyến CAD"});panel.Children.Add(group);string chosen=null;
+            var win=new Window{Title="Lấy tuyến CAD",Content=panel,Width=380,SizeToContent=SizeToContent.Height,Resources=Resources,Background=Background,Foreground=Foreground,WindowStartupLocation=WindowStartupLocation.CenterScreen};Button(panel,"Chọn loại tiết diện",()=>{chosen=new[]{"strip","brick","beam","stair"}[group.SelectedIndex];win.Close();},true);win.ShowDialog();if(chosen!=null)ChooseDrawType(chosen,false,true);
+        }
+        internal void ApplyInputReference(ref V a,ref V b,double beam)
+        {
+            if(DrawReference==0)return;if((b-a).Length<1)throw new InvalidOperationException("Tuyến phải dài ít nhất 1 mm.");var offset=(b-a).Unit().Normal()*((DrawReference==1?-1:1)*beam/2);a+=offset;b+=offset;
+        }
+        internal void ImportLines(IEnumerable<BackgroundLine> lines)
+        {
+            if(string.IsNullOrEmpty(ImportGroup))throw new InvalidOperationException("Chọn nhóm và loại cấu kiện trước khi lấy tuyến CAD.");
+            Flush();if(!Change(()=>{Draft.LastImportGroup=ImportGroup;foreach(var l in lines){Footing f;if(ImportGroup=="strip")f=Create(l.A,l.B);else if(ImportGroup=="brick"){var b=ReadBrick();var a=l.A;var end=l.B;ApplyInputReference(ref a,ref end,b.Beam);f=new Footing{A=a,B=end,Brick=b,Section=new Section{Name=b.Name,Width=b.Width,Beam=b.Beam,Height=b.Height,Edge=b.Courses.Last().Height,Root=b.Courses.Last().Height,Lean=b.Lean,Overhang=b.Overhang,Level=b.Level,Sloped=false,Side=b.Template==2?0:-1},LeanStart=b.Overhang,LeanEnd=b.Overhang};AttachDrawType(f);}else f=CreateComponent(l.A,l.B,ImportGroup);Draft.Number(f);Draft.Footings.Add(f);}}))throw new InvalidOperationException(Status.Text);
         }
         DesignType NewDesignType(string group)
         {
@@ -136,7 +159,7 @@ namespace FoundationStrip
             selectingType=true;try{selectedType.ItemsSource=Draft.DesignTypes.Where(t=>t.Group==group).ToList();string id=rows.Count>0&&rows.All(f=>f.DesignTypeId==rows[0].DesignTypeId)?rows[0].DesignTypeId:rows.Count==0&&Draft.DrawTypeIds.ContainsKey(group)?Draft.DrawTypeIds[group]:null;selectedType.SelectedItem=Draft.DesignTypes.FirstOrDefault(t=>t.Id==id&&t.Group==group);selectedType.IsEnabled=group!="mixed";}finally{selectingType=false;}
             selectionSummary.Text=rows.Count==0?"Chuẩn bị vẽ · "+Schedule.SheetName(group)+"\nBấm Vẽ Móng / Vẽ Dầm để chọn loại.":rows.Count>1?rows.Count+" cấu kiện đang chọn · "+(group=="mixed"?"Nhiều nhóm — chọn cùng nhóm để đổi loại.":"Chỉ thay đổi thuộc tính bạn sửa; các giá trị khác có thể khác nhau."):rows[0].DisplayLabel+"\n"+rows[0].BeamSize+" mm · L="+rows[0].LengthM+" m\n"+(rows[0].TypeModified?"Đã chỉnh riêng — loại gốc giữ nguyên":"Theo loại đã lưu");
             if(rows.Count>1&&Project.LogicalMembers(rows).Count==1)selectionSummary.Text=rows[0].DisplayLabel+"\nCấu kiện gộp · "+rows.Count+" đoạn · L="+rows[0].LengthM+" m";
-            contextLoading=true;try{contextLevel.IsEnabled=contextLocation.IsEnabled=group!="mixed";contextSide.IsEnabled=group!="mixed"&&group!="pad"&&group!="brick";contextLevel.Text=rows.Count>0&&rows.All(f=>f.Section.Level==rows[0].Section.Level)?rows[0].Section.Level.ToString(CultureInfo.InvariantCulture):"";contextLocation.Text=rows.Count>0&&rows.All(f=>f.Location==rows[0].Location)?rows[0].Location:"";contextSide.SelectedIndex=rows.Count>0&&rows.All(f=>f.Section.Side==rows[0].Section.Side)?rows[0].Section.Side==1?1:rows[0].Section.Side==-1?2:0:-1;
+            contextLoading=true;try{if(brickOpenContainer!=null){brickOpenContainer.Visibility=group=="brick"&&rows.Count>0&&rows.All(f=>f.Brick.Template!=2)?Visibility.Visible:Visibility.Collapsed;brickOpenSide.SelectedIndex=rows.Count>0&&rows.All(f=>f.Section.Side==rows[0].Section.Side)?rows[0].Section.Side>0?0:1:-1;}contextLevel.IsEnabled=contextLocation.IsEnabled=group!="mixed";contextSide.IsEnabled=group!="mixed"&&group!="pad"&&group!="brick";contextLevel.Text=rows.Count>0&&rows.All(f=>f.Section.Level==rows[0].Section.Level)?rows[0].Section.Level.ToString(CultureInfo.InvariantCulture):"";contextLocation.Text=rows.Count>0&&rows.All(f=>f.Location==rows[0].Location)?rows[0].Location:"";contextSide.SelectedIndex=rows.Count>0&&rows.All(f=>f.Section.Side==rows[0].Section.Side)?rows[0].Section.Side==1?1:rows[0].Section.Side==-1?2:0:-1;
                 if(rows.Count==0){contextLevel.Text=group=="strip"?fields["level"].Text:group=="brick"?brickLevel.Text:componentFields[group+".level"].Text;contextLocation.Text=fields["location"].Text;contextSide.SelectedIndex=group=="strip"?side.SelectedIndex:componentSides.ContainsKey(group)?componentSides[group].SelectedIndex:-1;}
                 contextLevel.ToolTip=rows.Count>1?"Trống: nhiều giá trị; nhập để đổi cho các cấu kiện chọn":"Cao độ riêng của cấu kiện";
             }finally{contextLoading=false;}

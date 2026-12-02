@@ -9,11 +9,18 @@ namespace FoundationStrip
         internal static Match Find(DetailSettings s,Footing f,DetailOverride row=null)
         {
 
-            var store=Open(s);
+            ValidateGeometry(f);var store=Open(s);
             try{var snapshot=store.Read();RefreshPin(snapshot,row);var hit=store.Select(snapshot,Query(f,row,s));ValidateRecipe(f,hit);return hit;}
             catch(NoCompatibleTemplateException){throw new InvalidOperationException(f.Code+": kho chưa có mẫu kích thước hoặc mẫu gốc tự kéo tương thích.");}
         }
         internal static void RefreshPin(Catalog snapshot,DetailOverride row){if(row==null||string.IsNullOrEmpty(row.LibraryTemplateId))return;var latest=snapshot.Items.Where(t=>t.Id==row.LibraryTemplateId).OrderByDescending(t=>t.Revision).FirstOrDefault();if(latest==null||latest.Retired){row.LibraryTemplateId=null;row.LibraryRevision=null;}else if(row.LibraryRevision.HasValue&&row.LibraryRevision<latest.Revision&&latest.Recipe.GeometryRevision>=3)row.LibraryRevision=null;}
+        internal static void ValidateGeometry(Footing f)
+        {
+            var s=f.Section;var error=s.Validate();if(error!=null)throw new InvalidOperationException(f.Code+": "+error);
+            if(!f.PadOnly)return;f.Pad.Validate(f.Width,f.Length);
+            if(f.Width<f.Pad.X+80||f.Length<f.Pad.Y+80||s.Lean<=0)throw new InvalidOperationException(f.Code+": mẫu móng đơn cần B/L lớn hơn kích thước cột ít nhất 80 mm và lót > 0.");
+            if(s.Sloped&&(s.Height<=s.Root||s.Root<=s.Edge))throw new InvalidOperationException(f.Code+": móng vát cần H > dày chân > dày mép. Hiện tại H="+s.Height+", chân="+s.Root+", mép="+s.Edge+" mm.");
+        }
         static void ValidateRecipe(Footing f,Match match){if(match.Template.Recipe.GeometryRevision<2)throw new InvalidOperationException(f.Code+": mẫu trước bản sửa hatch/thép/tên tài nguyên. Chọn lại phiên bản mẫu mới trong kho trước khi xuất.");}
         internal static void RequireLegacy(DetailSettings s,Footing f)
         {
@@ -30,11 +37,12 @@ namespace FoundationStrip
         internal static void Prepare(Project project,DetailSettings settings,List<DetailJob> jobs)
         {
             var store=Open(settings);var snapshot=store.Read();settings.DetailLibraryId=snapshot.LibraryId;
-            foreach(var j in jobs){var f=project.Footings.Single(x=>x.Id==j.FootingId);DetailOverride row=null;settings.Overrides?.TryGetValue(f.Id,out row);
+            foreach(var j in jobs){var f=project.Footings.Single(x=>x.Id==j.FootingId);ValidateGeometry(f);DetailOverride row=null;settings.Overrides?.TryGetValue(f.Id,out row);
                 Match match;
                 try{RefreshPin(snapshot,row);match=store.Select(snapshot,Query(f,row,settings));}
                 catch(NoCompatibleTemplateException){throw new InvalidOperationException(j.Code+": chưa có mẫu kho tương thích.");}
                 var t=match.Template;
+                double sampleSpacing;if(row?.Spacing==null){if(!t.Source.TryGetValue("A",out sampleSpacing)||sampleSpacing<=0)throw new InvalidOperationException(j.Code+": mẫu chưa khai báo bước thép A > 0.");j.Spacing=sampleSpacing;}
                 ValidateRecipe(f,match);
                 foreach(var member in j.FootingIds){DetailOverride other=null;settings.Overrides?.TryGetValue(member,out other);RefreshPin(snapshot,other);var resolved=store.Select(snapshot,Query(project.Footings.Single(x=>x.Id==member),other,settings));if(resolved.Template.Id!=t.Id||resolved.Template.Revision!=t.Revision)throw new InvalidOperationException(j.Code+": các tuyến cùng mã phải dùng cùng mẫu và phiên bản.");}var p=new Dictionary<string,double>(t.Source){["B"]=j.Width,["BD"]=f.Section.Beam,["H"]=j.Height,["T"]=j.Edge,["R"]=j.Root,["D"]=j.Lean,["OH"]=j.Overhang,["OL"]=j.Side==0?j.Overhang:0,["OR"]=j.Overhang,["L"]=j.Length,["DK"]=j.MainDiameter,["A"]=j.Spacing,["Q"]=j.Quantity,["LEVEL"]=j.TopLevel,["YARD0"]=j.YardToZero,["YARDB"]=j.YardToBeam};
                 if(j.Pad!=null){p["PADSTART"]=f.Pad.Position=="corner"&&f.Pad.SideY<0?f.LeanEnd:f.LeanStart;p["PADEND"]=f.LeanEnd;p["CX"]=j.Pad.X;p["CY"]=j.Pad.Y;p["SLOPED"]=j.Sloped?1:0;p["L"]=f.Length;}
@@ -42,7 +50,7 @@ namespace FoundationStrip
                 double templateDiameter=t.MainSteelDiameter();
                 if(row?.MainDiameter==null){j.MainDiameter=templateDiameter;p["DK"]=j.MainDiameter;}
                 // A canonical eccentric detail is used for either plan side; no mirror.
-                var workerTemplate=StructuralDetails.Protocol.Json.Copy(t);workerTemplate.Preview.Clear();var job=new Job{Name=j.Name,Code=j.Code,Asset=store.InRoot(t.Asset),AssetHash=t.AssetHash,Template=workerTemplate,Values=p,ShowNote=j.ShowPileNote};
+                var workerTemplate=StructuralDetails.Protocol.Json.Copy(t);workerTemplate.Preview.Clear();var job=new Job{Name=j.Name,Code=j.Code,Asset=store.InRoot(t.Asset),AssetHash=t.AssetHash,Template=workerTemplate,Values=p,ShowNote=true};
                 if(j.Brick!=null)job.Masonry=new MasonryProfile{Template=j.Brick.Template,BeamHeight=j.Brick.BeamHeight,Courses=j.Brick.Courses.Select(c=>new MasonryCourse{Width=c.Width,Height=c.Height}).ToList()};
                 j.LibraryJobJson=StructuralDetails.Protocol.Json.Write(job);
                 foreach(var id in j.FootingIds){DetailOverride saved=null;settings.Overrides.TryGetValue(id,out saved);if(saved==null)settings.Overrides[id]=saved=new DetailOverride();saved.LibraryTemplateId=t.Id;saved.LibraryRevision=t.Revision;}

@@ -23,7 +23,7 @@ namespace FoundationStrip
             if(ignoreRoute){f=Codec.Clone(f);f.A=new V();f.B=new V(1000,0);f.MergeId=null;f.MergedLength=null;f.StartExtra=f.EndExtra=f.LeanStart=f.LeanEnd=0;}
             DetailOverride row=null;p.DetailSettings.Overrides?.TryGetValue(f.Id,out row);var s=f.Section;
             var steel=f.Brick==null&&!f.PadOnly?DetailData.SelectSteel(p.DetailSettings,f,row):null;
-            var spacing=row?.Spacing??(steel!=null&&Math.Abs(p.DetailSettings.Spacing-150)<.001?steel.Spacing:f.Stair?200:p.DetailSettings.Spacing);
+            var spacing=row?.Spacing??(steel!=null?steel.Spacing:f.Stair?200:150);
             var values=new[]{s.Width,s.Beam,s.Height,s.Edge,s.Root,s.Lean,s.Overhang,Math.Abs(s.Side),s.Sloped?1:0,DetailData.PlanTop(p.DetailSettings,f),DetailData.RoundedLength(f.Length),Diameter(p,f),steel?.TopCount??0,steel?.BottomCount??0,steel?.StirrupDiameter??0,steel?.BaseDiameter??0,spacing,Math.Min(f.StartExtra,f.EndExtra),Math.Max(f.StartExtra,f.EndExtra),Math.Min(f.LeanStart,f.LeanEnd),Math.Max(f.LeanStart,f.LeanEnd),row?.YardToZero??p.DetailSettings.YardToZero};
             var ends=new[]{new[]{f.StartExtra,f.LeanStart},new[]{f.EndExtra,f.LeanEnd}}.OrderBy(v=>v[0]).ThenBy(v=>v[1]).Select(v=>string.Join(",",v.Select(n=>n.ToString("0.######",CultureInfo.InvariantCulture))));
             return f.Group+"|"+string.Join("|",values.Select(v=>v.ToString("0.######",CultureInfo.InvariantCulture)))+(f.PadOnly?"|pad="+f.Pad.Position+"/"+f.Pad.X+"/"+f.Pad.Y:"")+"|ends="+string.Join(";",ends)+"|"+f.Note+"|"+(f.Brick==null?"":DesignType.BrickSignature(f.Brick));
@@ -38,10 +38,11 @@ namespace FoundationStrip
         public static void Assign(Project p)
         {
             var next=new Dictionary<string,int>();var codes=new Dictionary<string,string>();p.Footings=Ordered(p);
-            foreach(var f in p.Footings.Where(f=>f.Group=="strip"||f.BeamOnly||f.PadOnly)){
-                var key=Key(p,f);string code;if(!codes.TryGetValue(key,out code)){string prefix=f.Stair?"DM-CT":f.BeamOnly?"DM":f.PadOnly?"MC":"MB";int n;next.TryGetValue(prefix,out n);next[prefix]=++n;code=prefix=="DM-CT"&&n==1?prefix:prefix+"-"+n.ToString("00");codes.Add(key,code);}f.Code=code;
+            foreach(var f in p.Footings){
+                var key=Key(p,f);string code;if(!codes.TryGetValue(key,out code)){string prefix=f.Brick!=null?"MG":f.Stair?"DM-CT":f.BeamOnly?"DM":f.PadOnly?"MC":"MB";int n;next.TryGetValue(prefix,out n);next[prefix]=++n;code=prefix=="DM-CT"&&n==1?prefix:prefix+"-"+n.ToString("00");codes.Add(key,code);}f.Code=code;
             }
             p.NextNumber=(next.ContainsKey("MB")?next["MB"]:0)+1;p.NextBeamNumber=(next.ContainsKey("DM")?next["DM"]:0)+1;p.NextStairNumber=(next.ContainsKey("DM-CT")?next["DM-CT"]:0)+1;
+            p.NextBrickNumber=(next.ContainsKey("MG")?next["MG"]:0)+1;p.NextPadNumber=(next.ContainsKey("MC")?next["MC"]:0)+1;
         }
     }
 }

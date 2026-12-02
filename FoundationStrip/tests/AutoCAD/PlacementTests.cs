@@ -23,7 +23,7 @@ public sealed class PlacementTests
                 p.Origin=new V(5000,8000);p.Placed=true;apply();
                 using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
                     Cad.VerifyExisting(db,tx,p);var block=(BlockReference)Cad.Resolve(db,tx,reference);var text=(DBText)Cad.Resolve(db,tx,p.Outputs.First(o=>o.Role=="annotation").Handle);
-                    if(p.GeometryReference!=reference||p.GeometryDefinition!=definition||block.Position.DistanceTo(new Point3d(5000,8000,0))>.001||text.Position.DistanceTo(label+new Vector3d(5000,8000,0))>.001)throw new InvalidOperationException("Placement did not translate both geometry and labels");
+                    if(p.GeometryReference!=reference||p.GeometryDefinition!=definition||block.Position.DistanceTo(new Point3d(5000+p.GeometryAnchor.X,8000+p.GeometryAnchor.Y,0))>.001||text.Position.DistanceTo(label+new Vector3d(5000,8000,0))>.001)throw new InvalidOperationException("Placement did not translate both geometry and labels");
                 }
                 db.SaveAs(Path.Combine(root,"placement-fixture.dwg"),DwgVersion.Current);
             }

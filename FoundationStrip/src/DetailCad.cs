@@ -27,11 +27,10 @@ namespace FoundationStrip
             internal Batch(Database target){Target=target;}
             internal List<ObjectId> Place(Transaction tx,Point3d topLeft,int columns,double gap)
             {
-                if(columns<1||double.IsNaN(gap)||double.IsInfinity(gap)||gap<0)throw new InvalidOperationException("Cấu hình đặt chi tiết không hợp lệ.");
-                double width=Items.Max(p=>p.Bounds.MaxPoint.X-p.Bounds.MinPoint.X)+gap,height=Items.Max(p=>p.Bounds.MaxPoint.Y-p.Bounds.MinPoint.Y)+gap;
+                var positions=DetailLayout.Arrange(Items.Select(p=>new DetailBox{Group=p.Job.Group??(p.Job.Pad!=null?"pad":p.Job.Brick!=null?"brick":p.Job.Template=="stair"?"stair":p.Job.Code.StartsWith("DM-CT",StringComparison.Ordinal)?"stair":p.Job.Code.StartsWith("DM-",StringComparison.Ordinal)?"beam":"strip"),Code=p.Job.Code,Width=p.Bounds.MaxPoint.X-p.Bounds.MinPoint.X,Height=p.Bounds.MaxPoint.Y-p.Bounds.MinPoint.Y}).ToList(),gap);
                 var destination=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(Target),OpenMode.ForWrite);var result=new List<ObjectId>();
                 for(int i=0;i<Items.Count;i++){
-                    var p=Items[i];var anchor=topLeft+new Vector3d((i%columns)*width,-(i/columns)*height,0);
+                    var p=Items[i];var anchor=topLeft+new Vector3d(positions[i].X,positions[i].Y,0);
                     var position=new Point3d(anchor.X-p.Bounds.MinPoint.X,anchor.Y-p.Bounds.MaxPoint.Y,topLeft.Z);
                     var reference=new BlockReference(position,p.Definition);reference.SetDatabaseDefaults(Target);reference.LayerId=Target.LayerZero;
                     destination.AppendEntity(reference);References.Add(reference.ObjectId);tx.AddNewlyCreatedDBObject(reference,true);

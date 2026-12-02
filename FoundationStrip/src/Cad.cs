@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -52,6 +52,14 @@ namespace FoundationStrip
             return s;
         }
         internal static string Signature(Entity e,Transaction tx){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(State(e,tx)))).Replace("-","").ToLowerInvariant();}
+        internal static string GeometrySignature(Entity entity,Transaction tx){using(var copy=(Entity)entity.Clone()){copy.ColorIndex=256;return Signature(copy,tx);}}
+        internal static void RefreshSignature(OutputRef output,Entity entity,Transaction tx){output.Signature=Signature(entity,tx);output.GeometrySignature=GeometryRole(output.Role)?GeometrySignature(entity,tx):null;}
+        static bool ByBlockFormatting(Database db,Transaction tx,Project saved,OutputRef output,Entity entity)
+        {
+            if(!GeometryRole(output.Role)||entity.ColorIndex!=0||string.IsNullOrEmpty(saved.GeometryDefinition))return false;
+            var owner=tx.GetObject(entity.OwnerId,OpenMode.ForRead) as BlockTableRecord;
+            return owner?.Handle.ToString()==saved.GeometryDefinition&&GeometrySignature(entity,tx)==(output.GeometrySignature??output.Signature);
+        }
         static bool CanReadState(Entity e)=>e is Line||e is Polyline||e is Polyline2d||e is Arc||e is Circle||e is DBText||e is AlignedDimension||e is Table||e is BlockReference;
         static bool CanDrawBackground(Entity e)=>e is Line||e is Polyline||e is Polyline2d||e is Arc||e is Circle||e is BlockReference;
         internal static List<BackgroundLine> BackgroundLines(Entity e,Transaction tx,List<string> skipped)
@@ -61,7 +69,7 @@ namespace FoundationStrip
         }
         internal static void VerifyExisting(Database db,Transaction tx,Project saved)
         {
-            VerifyBlock(db,tx,saved);foreach(var o in saved.Outputs){if(Editable(o))continue;var e=Resolve(db,tx,o.Handle);if(e==null||Signature(e,tx)!=o.Signature)throw new InvalidOperationException("Hình móng đã sửa/xóa ngoài addin (#"+o.Handle+" · "+(e?.GetType().Name??"đã xóa")+"). Dùng Khôi phục hình để dựng lại từ dữ liệu, hoặc Xóa toàn bộ để làm lại.");}
+            VerifyBlock(db,tx,saved);foreach(var o in saved.Outputs){if(Editable(o))continue;var e=Resolve(db,tx,o.Handle);if(e==null||Signature(e,tx)!=o.Signature&&!ByBlockFormatting(db,tx,saved,o,e))throw new InvalidOperationException("Hình móng đã sửa/xóa ngoài addin (#"+o.Handle+" · "+(e?.GetType().Name??"đã xóa")+"). Dùng Khôi phục hình để dựng lại từ dữ liệu, hoặc Xóa toàn bộ để làm lại.");}
             foreach(var b in saved.Background.GroupBy(b=>b.Handle).Select(g=>g.First())){var e=Resolve(db,tx,b.Handle);if(e==null||Signature(e,tx)!=b.Signature)throw new InvalidOperationException("Nền CAD đã thay đổi (#"+b.Handle+"). Chọn lại nền, kiểm tra tuyến móng rồi áp dụng.");}
         }
         internal static List<BackgroundLine> Lines(Entity e,Transaction tx)
@@ -99,11 +107,20 @@ namespace FoundationStrip
         internal static Project Clear(Database db,Transaction tx,Project draft,int expected)
         {
             var saved=Load(db,tx);if(saved.Revision!=expected)throw new InvalidOperationException("Dữ liệu DWG đã đổi. Đọc lại trước khi xóa.");EraseOwned(db,tx,saved);
-            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.Outputs.Clear();clean.GeometryReference=null;clean.GeometryDefinition=saved.GeometryDefinition;clean.NextNumber=clean.NextBeamNumber=clean.NextPadNumber=clean.NextStairNumber=clean.NextBrickNumber=1;clean.Schema=9;clean.Revision=saved.Revision+1;Save(db,tx,clean);PlanStore.Sync(db,tx,clean);return clean;
+            var clean=Codec.Clone(draft);clean.Footings.Clear();clean.RepeatLabels.Clear();clean.Outputs.Clear();clean.GeometryReference=null;clean.GeometryDefinition=saved.GeometryDefinition;clean.NextNumber=clean.NextBeamNumber=clean.NextPadNumber=clean.NextStairNumber=clean.NextBrickNumber=1;clean.Schema=9;clean.Revision=saved.Revision+1;Save(db,tx,clean);PlanStore.Sync(db,tx,clean);return clean;
         }
         internal static void Apply(Database db,Transaction tx,Project draft,int expected,Library.Resolved assets,bool restore=false)
         {
             var previous=HostApplicationServices.WorkingDatabase;try{HostApplicationServices.WorkingDatabase=db;ApplyCore(db,tx,draft,expected,assets,restore);}finally{HostApplicationServices.WorkingDatabase=previous;}
+        }
+        static void WriteTables(Database db,Transaction tx,Project draft,Library.Resolved assets,Action<Entity,string,string> put,Func<V,Point3d> point)
+        {
+            double tableY=draft.Footings.Count==0?0:draft.Footings.SelectMany(f=>f.Outline("lean")).Max(v=>v.Y);
+            if(draft.ShowTable)foreach(string group in new[]{"strip","beam","pad","stair","brick"}){var subset=new Project{Footings=draft.Footings.Where(f=>f.Group==group).ToList(),DetailSettings=draft.DetailSettings,SharedNaming=draft.SharedNaming};if(subset.Footings.Count==0)continue;var rows=Schedule.Rows(subset);var table=new Table();table.SetDatabaseDefaults(db);table.SetSize(rows.Length+3,Schedule.Headers.Length);table.SetRowHeight(8*draft.Scale);table.SetColumnWidth(28*draft.Scale);var all=draft.Footings.SelectMany(f=>f.Outline("lean")).ToList();table.Position=point(new V(all.Max(v=>v.X)+1000,tableY));
+                table.Cells[0,0].TextString=group=="brick"?"THỐNG KÊ MÓNG GẠCH":group=="beam"?"THỐNG KÊ DẦM MÓNG RIÊNG":group=="pad"?"THỐNG KÊ MÓNG ĐƠN":group=="stair"?"THỐNG KÊ DẦM CHÂN THANG":"THỐNG KÊ CHIỀU DÀI MÓNG";for(int c=0;c<Schedule.Headers.Length;c++)table.Cells[1,c].TextString=Schedule.HeadersFor(group)[c];for(int r=0;r<rows.Length;r++)for(int c=0;c<Schedule.Headers.Length;c++)table.Cells[r+2,c].TextString=rows[r][c];table.Cells[rows.Length+2,1].TextString=group=="pad"?"TỔNG SỐ MÓNG: "+subset.Footings.Count:"TỔNG L (gồm đoạn giao)";table.Cells[rows.Length+2,8].TextString=group=="pad"?"":(subset.Footings.Sum(f=>f.Length)/1000).ToString("0.000",CultureInfo.InvariantCulture);
+                for(int r=0;r<table.Rows.Count;r++)for(int c=0;c<table.Columns.Count;c++){table.Cells[r,c].TextHeight=2.5*draft.Scale;table.Cells[r,c].TextStyleId=assets.Ids["text"];}
+                table.GenerateLayout();double tableHeight=table.Height;put(table,"annotation",null);tableY-=tableHeight+500;
+            }
         }
         static void ApplyCore(Database db,Transaction tx,Project draft,int expected,Library.Resolved assets,bool restore)
         {
@@ -117,22 +134,18 @@ namespace FoundationStrip
             draft.Outputs.Clear();
             Func<V,Point3d> point=v=>new Point3d(v.X+draft.Origin.X,v.Y+draft.Origin.Y,0);
             Action<Entity,string,string> put=output.Put;
+            // Axes and axis dimensions are preview/source data, never duplicated by Apply.
             foreach(string role in new[]{"lean","base","beam"}){if(role=="lean"&&!draft.ShowLean)continue;foreach(var line in Shapes.DrawingLines(draft.Footings,role,draft.DetailSettings))put(new Line(point(line.Item1),point(line.Item2)),role,null);}
             if(draft.ShowSlope)foreach(var slope in Shapes.SlopeNetwork(draft.Footings,draft.DetailSettings))put(new Line(point(slope.Item1),point(slope.Item2)),"slope",null);
             foreach(var f in draft.Footings){
-                if(draft.ShowBeamCenter&&f.BeamOnly){var center=new Line(point(f.A),point(f.B));put(center,"centerline",f.Id);center.LinetypeId=db.ByLayerLinetype;}
+                if(draft.ShowBeamCenter&&(f.BeamOnly||f.Brick!=null)){var center=new Line(point(f.A),point(f.B));put(center,"centerline",f.Id);center.LinetypeId=db.ByLayerLinetype;}
                 if(draft.ShowLabel&&draft.IsRepresentative(f)){var text=new DBText{Position=point((f.A+f.B)*0.5+f.Offset(f.LabelOffset)),TextString=f.DisplayLabel,Height=2.5*draft.Scale};put(text,"annotation",f.Id);text.TextStyleId=assets.Ids["text"];}
                 if(f.PadOnly){var col=f.ColumnOutline();for(int i=0;i<4;i++){put(new Line(point(col[i]),point(col[(i+1)%4])),"beam",f.Id);if(f.Section.Sloped){var neck=f.NeckOutline();put(new Line(point(neck[i]),point(neck[(i+1)%4])),"beam",f.Id);if(draft.ShowSlope&&(f.Outline("base")[i]-neck[i]).Length>.01)put(new Line(point(f.Outline("base")[i]),point(neck[i])),"slope",f.Id);}}}
-                if(f.PadOnly){var c=(f.A+f.B)*.5;var dim=new AlignedDimension(point(c-f.N*f.Width/2),point(c+f.N*f.Width/2),point(c+f.Direction*(f.Length/2+400)),"",assets.Ids["dimstyle"]);put(dim,"dimension",f.Id);dim.RecomputeDimensionBlock(true);}
             }
-            double tableY=draft.Footings.Count==0?0:draft.Footings.SelectMany(f=>f.Outline("lean")).Max(v=>v.Y);
-            if(draft.ShowTable)foreach(string group in new[]{"strip","beam","pad","stair","brick"}){var subset=new Project{Footings=draft.Footings.Where(f=>f.Group==group).ToList(),DetailSettings=draft.DetailSettings,SharedNaming=draft.SharedNaming};if(subset.Footings.Count==0)continue;var rows=Schedule.Rows(subset);var table=new Table();table.SetDatabaseDefaults(db);table.SetSize(rows.Length+3,Schedule.Headers.Length);table.SetRowHeight(8*draft.Scale);table.SetColumnWidth(28*draft.Scale);var all=draft.Footings.SelectMany(f=>f.Outline("lean")).ToList();table.Position=point(new V(all.Max(v=>v.X)+1000,tableY));
-                table.Cells[0,0].TextString=group=="brick"?"THỐNG KÊ MÓNG GẠCH":group=="beam"?"THỐNG KÊ DẦM MÓNG RIÊNG":group=="pad"?"THỐNG KÊ MÓNG ĐƠN":group=="stair"?"THỐNG KÊ DẦM CHÂN THANG":"THỐNG KÊ CHIỀU DÀI MÓNG";for(int c=0;c<Schedule.Headers.Length;c++)table.Cells[1,c].TextString=Schedule.HeadersFor(group)[c];for(int r=0;r<rows.Length;r++)for(int c=0;c<Schedule.Headers.Length;c++)table.Cells[r+2,c].TextString=rows[r][c];table.Cells[rows.Length+2,1].TextString=group=="pad"?"TỔNG SỐ MÓNG: "+subset.Footings.Count:"TỔNG L (gồm đoạn giao)";table.Cells[rows.Length+2,8].TextString=group=="pad"?"":(subset.Footings.Sum(f=>f.Length)/1000).ToString("0.000",CultureInfo.InvariantCulture);
-                for(int r=0;r<table.Rows.Count;r++)for(int c=0;c<table.Columns.Count;c++){table.Cells[r,c].TextHeight=2.5*draft.Scale;table.Cells[r,c].TextStyleId=assets.Ids["text"];}
-                table.GenerateLayout();put(table,"annotation",null);tableY-=table.Height+500;
-            }
+            foreach(var label in draft.RepeatLabels){var f=draft.Footings.FirstOrDefault(f=>f.Id==label.FootingId);if(f==null||!draft.ShowLabel)continue;var text=new DBText{Position=point((f.A+f.B)*.5+f.Offset(label.Offset)),TextString=f.DisplayLabel,Height=2.5*draft.Scale};put(text,"annotation-repeat",label.Id);text.TextStyleId=assets.Ids["text"];}
+            WriteTables(db,tx,draft,assets,put,point);
             output.Finish();assets.Verify();draft.NeedsApply=false;draft.Revision=saved.Revision+1;Save(db,tx,draft);
-            foreach(var o in draft.Outputs){var entity=Resolve(db,tx,o.Handle);if(entity!=null)o.Signature=Signature(entity,tx);}
+            foreach(var o in draft.Outputs){var entity=Resolve(db,tx,o.Handle);if(entity!=null)RefreshSignature(o,entity,tx);}
             Save(db,tx,draft);PlanStore.Sync(db,tx,draft);
         }
     }

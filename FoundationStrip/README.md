@@ -1,6 +1,13 @@
-# FoundationStrip 0.14.0 — Móng và dầm kết cấu
+# FoundationStrip 0.17.0 — Móng và dầm kết cấu
 
-**Lỗi đang điều tra:** Đặt vị trí → Áp dụng không dịch hình, có báo lỗi dictionary và người dùng phản ánh mất hình. Xem [hồ sơ bàn giao 02/12/2026](docs/HANDOFF-2026-12-02-PLACEMENT.md). Chưa có bản sửa được phát hành cho lỗi này.
+0.17.0: [Điều chỉnh, sửa lỗi và cách xuất block ATT](docs/RELEASE-0.17.0.md). Sửa gộp/tách mã móng gạch, thêm tim và che nét móng dưới theo cao độ; sửa mất nét dầm ở tọa độ lớn. Bỏ dim cấu kiện tự sinh. Nền CAD có Chọn nền/Bỏ nền. Xuất thêm block ATT một chiều tại vị trí text, giữ tên block/layer chữ theo mẫu trong kho kết cấu riêng; thêm nhãn lặp không tăng số lượng.
+
+0.16.0: [Thay đổi và cách dùng](docs/RELEASE-0.16.0.md). Xuất chi tiết mỗi nhóm một hàng, luôn giữ ghi chú gốc, kiểm tra móng đơn vát ngay trên bảng, lưu thiết lập sau khi cửa sổ xuất trả về lệnh CAD. Không tạo thêm trục/dim trục. Di chuyển mặt bằng: điểm gốc → quét chọn thêm → điểm đích. **Khôi phục → Kết nối lại mặt bằng** sau native MOVE; **Chọn điểm chèn block** đổi điểm chèn mà giữ nguyên hình. Khôi phục riêng nhãn/dim/bảng đưa đối tượng còn liên kết về mặc định và tạo lại đối tượng mất. Grip giữa chỉ hiện khi chọn; bổ sung bắt điểm dầm/móng đơn, giữ lót dầm ngoài biên và cắt cục bộ nét vát. Kết quả kiểm thử và giới hạn GUI nằm trong manifest/validation của gói. Các mục dưới là lịch sử.
+
+0.15.0: [Điều chỉnh đã thống nhất và hướng dẫn sử dụng](docs/RELEASE-0.15.0.md). Di chuyển cả mặt bằng bằng hai điểm, bộ trục riêng, tim/mép khi vẽ/nhập tuyến theo nhóm, kéo nhãn trực tiếp, phía móng gạch theo lựa chọn, loại móng đơn vát/biên/góc, đường bao ra ngoài tối đa 110 mm, cảnh báo nền và bước thép theo từng mẫu. Kiểm thử cụ thể nằm trong manifest/validation của build. Nội dung các bản cũ bên dưới là lịch sử.
+
+
+**Lỗi cũ:** Đặt vị trí → Áp dụng không dịch hình, có báo lỗi dictionary và người dùng phản ánh mất hình. Xem [hồ sơ bàn giao 02/12/2026](docs/HANDOFF-2026-12-02-PLACEMENT.md). Bản 0.15.0 thay bằng di chuyển nguyên mặt bằng có giao dịch riêng; chưa có stack trace để kết luận nguyên nhân duy nhất của lỗi dictionary phiên cũ. Snapshot phục hồi 18 cấu kiện được giữ, chưa ghi phục hồi vào DWG công trình.
 
 Thay đổi và cập nhật: [RELEASE-0.14.0](docs/RELEASE-0.14.0.md). Dùng cùng StructuralDetails 0.2.0. Thêm block mặt bằng có COPY đồng bộ, nhóm Gộp / Tách, kéo giữa cấu kiện, đảo phía móng gạch và sáu mẫu móng đơn MC. Cập nhật kho không tự thay chi tiết đã xuất trong DWG công trình.
 

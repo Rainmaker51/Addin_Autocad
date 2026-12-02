@@ -6,9 +6,14 @@ using Autodesk.AutoCAD.Geometry;
 using FoundationStrip;
 internal static class PlanEntities
 {
+    internal static List<Line> Lines(Project p,Database db,Transaction tx,string role)
+    {
+        var transform=Matrix3d.Displacement(new Vector3d(p.Origin.X+p.GeometryAnchor.X,p.Origin.Y+p.GeometryAnchor.Y,0));
+        return p.Outputs.Where(o=>o.Role==role).Select(o=>Cad.Resolve(db,tx,o.Handle)).OfType<Line>().Select(l=>(Line)l.GetTransformedCopy(transform)).ToList();
+    }
     internal static IEnumerable<DBObject> Read(BlockTableRecord model,Transaction tx)
     {
-        foreach(ObjectId id in model){var obj=tx.GetObject(id,OpenMode.ForRead);if(obj is BlockReference block){var definition=(BlockTableRecord)tx.GetObject(block.BlockTableRecord,OpenMode.ForRead);if(definition.Name.StartsWith("FSM_PLAN_")){foreach(ObjectId child in definition)yield return tx.GetObject(child,OpenMode.ForRead);continue;}}yield return obj;}
+        foreach(ObjectId id in model){var obj=tx.GetObject(id,OpenMode.ForRead);if(obj is BlockReference block){var definition=(BlockTableRecord)tx.GetObject(block.BlockTableRecord,OpenMode.ForRead);if(definition.Name.StartsWith("FSM_PLAN_")){foreach(ObjectId child in definition){var entity=tx.GetObject(child,OpenMode.ForRead) as Entity;yield return entity==null?tx.GetObject(child,OpenMode.ForRead):entity.GetTransformedCopy(block.BlockTransform);}continue;}}yield return obj;}
     }
 }
 internal static class PlanBlockTests

@@ -21,13 +21,18 @@ namespace FoundationStrip
         static PaletteSet palette;static Panel panel;static Action<string> dispatch;static Document document;static bool busy,registered;static int libraryRevision;
         static Dictionary<string,Binding> loadedBindings=new Dictionary<string,Binding>();
         public IReadOnlyList<CadRibbonPin> ManagedCommands=>new[]{new CadRibbonPin{Command="FSMOPEN",Label="Móng băng",Icon="Tường",Description="Mặt bằng móng băng, preview tương tác và thống kê chiều dài"},new CadRibbonPin{Command="FSMACTION",Label="Thao tác Móng băng (không ghim)"}};
-        static string pending;
+        static string pending;static bool pendingLabelSync;
         public void Initialize(){Events();}
         public void InitializeManaged(Action<string> callback){dispatch=callback;Events();}
-        public void Terminate(){if(registered){App.DocumentManager.DocumentActivated-=Activated;App.DocumentManager.DocumentToBeDestroyed-=Closing;}registered=false;Observe(null);panel?.Stop();palette?.Dispose();palette=null;panel=null;dispatch=null;pending=null;drafts.Clear();}
-        static void Events(){if(registered)return;registered=true;App.DocumentManager.DocumentActivated+=Activated;App.DocumentManager.DocumentToBeDestroyed+=Closing;Observe(App.DocumentManager.MdiActiveDocument);}
+        public void Terminate(){if(registered){App.DocumentManager.DocumentActivated-=Activated;App.DocumentManager.DocumentToBeDestroyed-=Closing;App.Idle-=SyncIdle;}registered=false;Observe(null);panel?.Stop();palette?.Dispose();palette=null;panel=null;dispatch=null;pending=null;drafts.Clear();}
+        static void Events(){if(registered)return;registered=true;App.DocumentManager.DocumentActivated+=Activated;App.DocumentManager.DocumentToBeDestroyed+=Closing;App.Idle+=SyncIdle;Observe(App.DocumentManager.MdiActiveDocument);}
         static void Observe(Document doc){if(document!=null){document.ImpliedSelectionChanged-=Selected;document.CommandEnded-=Ended;}document=doc;if(document!=null){document.ImpliedSelectionChanged+=Selected;document.CommandEnded+=Ended;}}
-        static void Ended(object sender,CommandEventArgs e){if(busy||panel==null||document==null)return;try{if(new[]{"U","UNDO","REDO","MREDO"}.Contains(e.GlobalCommandName)&&!panel.Dirty){using(var tx=document.Database.TransactionManager.StartOpenCloseTransaction()){panel.Set(Cad.Load(document.Database,tx));panel.SetPlans(PlanStore.Read(document.Database,tx));}panel.Status.Text="Đã đọc lại móng sau Undo/Redo CAD.";}}catch(System.Exception ex){panel.Status.Text=ex.Message;}}
+        static void Ended(object sender,CommandEventArgs e){if(busy||panel==null||document==null)return;pendingLabelSync=true;try{if(new[]{"U","UNDO","REDO","MREDO"}.Contains(e.GlobalCommandName)&&!panel.Dirty&&!panel.HasPendingInput){using(var tx=document.Database.TransactionManager.StartOpenCloseTransaction()){panel.Set(Cad.Load(document.Database,tx));panel.SetPlans(PlanStore.Read(document.Database,tx));}panel.Status.Text="Đã đọc lại móng sau Undo/Redo CAD.";}}catch(System.Exception ex){panel.Status.Text=ex.Message;}}
+        static void SyncIdle(object sender,EventArgs e)
+        {
+            if(!pendingLabelSync||busy||panel==null||document==null||panel.HasPendingInput)return;
+            pendingLabelSync=false;try{using(var tx=document.Database.TransactionManager.StartOpenCloseTransaction()){if(Cad.SyncLabels(document.Database,tx,panel.Draft)){Cad.SyncLabels(document.Database,tx,panel.Baseline);panel.Preview.Refresh(panel.Draft);panel.Status.Text="Đã đồng bộ vị trí nhãn CAD vào preview.";}}}catch(System.Exception ex){panel.Status.Text=ex.Message;}
+        }
         static readonly Dictionary<Document,Project> drafts=new Dictionary<Document,Project>();
         static void Activated(object sender,DocumentCollectionEventArgs e)
         {
@@ -78,12 +83,23 @@ namespace FoundationStrip
                         Project result;using(var tx=doc.Database.TransactionManager.StartTransaction()){result=PlanStore.Execute(doc.Database,tx,panel.Draft,panel.Baseline.Revision,operation,panel.SelectedPlanId,panel.planName.Text);tx.Commit();}drafts.Remove(doc);panel.Set(result);using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())panel.SetPlans(PlanStore.Read(doc.Database,tx));doc.Editor.Regen();panel.Status.Text="Đã "+operation+" mặt bằng. Save DWG để giữ dữ liệu.";return;
                     }
                     if(action=="library"){ReadLibrary(true);return;}
+                    if(action=="export-notes"){
+                        DemandModel(doc.Database);
+                        if(Codec.Write(panel.Draft.Footings)!=Codec.Write(panel.Baseline.Footings)||Codec.Write(panel.Draft.RepeatLabels)!=Codec.Write(panel.Baseline.RepeatLabels))throw new InvalidOperationException("Áp dụng các thay đổi cấu kiện/nhãn vào CAD trước khi xuất block ATT.");
+                        var scope=panel.ChooseAnnotationScope();if(scope==null)return;List<AnnotationRequest> requests;ObjectId blockLayer,leaderLayer;
+                        using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction()){var saved=Cad.Load(doc.Database,tx);if(saved.Revision!=panel.Baseline.Revision)throw new InvalidOperationException("DWG đã đổi, đọc lại trước khi xuất nhãn.");requests=AnnotationExport.ReadPositions(doc.Database,tx,panel.Draft,scope);}
+                        using(var tx=doc.Database.TransactionManager.StartTransaction())using(var assets=Library.ImportAnnotations(doc.Database,tx,panel.Draft.Bindings)){blockLayer=assets.Ids["note-block"];leaderLayer=assets.Ids["note-leader"];assets.Verify();tx.Commit();}
+                        var exported=AnnotationExport.Export(doc.Database,panel.Draft,requests,blockLayer,leaderLayer);
+                        using(var tx=doc.Database.TransactionManager.StartTransaction()){
+                            var p=Cad.Load(doc.Database,tx);p.AnnotationSettings=Codec.Clone(panel.Draft.AnnotationSettings);foreach(var role in Library.AnnotationSpecs)p.Bindings[role.Role]=Codec.Clone(panel.Draft.Bindings[role.Role]);p.Revision++;Cad.Save(doc.Database,tx,p);PlanStore.Sync(doc.Database,tx,p);tx.Commit();panel.Baseline.Revision=panel.Draft.Revision=p.Revision;panel.Baseline.AnnotationSettings=Codec.Clone(p.AnnotationSettings);foreach(var role in Library.AnnotationSpecs)panel.Baseline.Bindings[role.Role]=Codec.Clone(p.Bindings[role.Role]);
+                        }doc.Editor.Regen();panel.Status.Text="Đã xuất thêm "+requests.Count+" block ATT tại vị trí text CAD, kèm "+(exported.Count-requests.Count)+" nét Polyline rộng 30 mm. Text gốc giữ nguyên; block xuất độc lập, không cập nhật ngược.";return;
+                    }
                     if(action=="save-library"){Library.SaveSettings(panel.Draft.Bindings,libraryRevision);libraryRevision++;loadedBindings=Codec.Clone(panel.Draft.Bindings);panel.Status.Text="Đã lưu lựa chọn thư viện theo Manager ID.";return;}
                     if(action=="reload"){if(panel.Dirty&&MessageBox.Show("Bỏ bản nháp và đọc lại dữ liệu đã áp dụng trong DWG?","Móng băng",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;drafts.Remove(doc);Load();return;}
                     if(action=="excel"){if(panel.Dirty)throw new InvalidOperationException("Áp dụng vào CAD trước khi xuất Excel để bảng khớp DWG.");var dialog=new Microsoft.Win32.SaveFileDialog{Filter="Excel workbook (*.xlsx)|*.xlsx",FileName="Thong ke mong.xlsx",OverwritePrompt=true};if(dialog.ShowDialog()==true){Schedule.Export(panel.Draft,dialog.FileName);panel.Status.Text="Đã xuất "+dialog.FileName;}return;}
                     if(action=="details"){
                         var dialog=new DetailWindow(panel,settings=>{
-                            using(var tx=doc.Database.TransactionManager.StartTransaction()){
+                            using(doc.LockDocument())using(var tx=doc.Database.TransactionManager.StartTransaction()){
                                 var revision=Cad.SaveDetailSettings(doc.Database,tx,settings,panel.Baseline.Revision);tx.Commit();
                                 panel.Draft.DetailSettings=Codec.Clone(settings);panel.Baseline.DetailSettings=Codec.Clone(settings);
                                 panel.Draft.Revision=panel.Baseline.Revision=revision;panel.Draft.NeedsApply=true;panel.Baseline.NeedsApply=true;panel.Dirty=true;panel.Refresh();
@@ -92,10 +108,11 @@ namespace FoundationStrip
                         DemandModel(doc.Database);App.ShowModalWindow(dialog);
                         if(dialog.BatchDirectory!=null){
                             if(doc!=App.DocumentManager.MdiActiveDocument)throw new InvalidOperationException("DWG hiện hành đã thay đổi. Chọn lại thao tác xuất chi tiết.");
+                            dialog.SaveSettings();
                             var point=doc.Editor.GetPoint("\nChọn góc trên bên trái để đặt các chi tiết móng: ");
                             if(point.Status!=PromptStatus.OK){panel.Status.Text="Đã hủy đặt chi tiết. DWG chưa được chèn thêm hình.";DetailExport.CleanSuccessfulRun(dialog.RunDirectory);return;}
                             var anchor=point.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem);
-                            DetailCad.Insert(doc.Database,dialog.BatchDirectory,dialog.Jobs,anchor,dialog.Settings.Columns,dialog.Settings.Gap);
+                            using(doc.LockDocument())DetailCad.Insert(doc.Database,dialog.BatchDirectory,dialog.Jobs,anchor,0,dialog.Settings.Gap);
                             DetailExport.CleanSuccessfulRun(dialog.RunDirectory);doc.Editor.Regen();panel.Status.Text="Đã đặt "+dialog.Jobs.Count+" chi tiết móng/dầm trong DWG đang mở. Lưu DWG để giữ kết quả; Undo CAD để hoàn tác đợt đặt.";
                         }return;
                     }
@@ -106,14 +123,14 @@ namespace FoundationStrip
                             if(action=="grid-boundary"){
                                 if(panel.Draft.Grid==null)throw new InvalidOperationException("Nhận trục trước khi chọn đường bao.");var picked=doc.Editor.GetEntity("\nChọn Polyline kín theo trục làm đường bao bố trí: ");if(picked.Status!=PromptStatus.OK)return;
                                 var poly=tx.GetObject(picked.ObjectId,OpenMode.ForRead) as Polyline;if(poly==null||!poly.Closed||poly.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(doc.Database)||Enumerable.Range(0,poly.NumberOfVertices).Any(i=>Math.Abs(poly.GetBulgeAt(i))>1e-9||Math.Abs(poly.GetPoint3dAt(i).Z)>1e-6))throw new InvalidOperationException("Cần Polyline kín cạnh thẳng trên WCS XY trong Model.");
-                                var boundary=Enumerable.Range(0,poly.NumberOfVertices).Select(i=>new V(poly.GetPoint3dAt(i).X,poly.GetPoint3dAt(i).Y)).ToList();panel.Draft.Grid.ValidateBoundary(boundary);panel.Change(()=>panel.Draft.Grid.Boundary=boundary);return;
+                                var boundary=Enumerable.Range(0,poly.NumberOfVertices).Select(i=>new V(poly.GetPoint3dAt(i).X,poly.GetPoint3dAt(i).Y)-panel.Draft.Origin).ToList();boundary=panel.Draft.Grid.SnapBoundary(boundary);panel.Draft.Grid.ValidateBoundary(boundary);panel.Change(()=>panel.Draft.Grid.Boundary=boundary);return;
                             }
                             AxisPlan grid;
                             if(action=="grid-select"){
                                 var pick=doc.Editor.GetEntity("\nChọn đối tượng thuộc lưới Axis cần triển khai móng: ");if(pick.Status!=PromptStatus.OK)return;var entity=(Entity)tx.GetObject(pick.ObjectId,OpenMode.ForRead);var id=GridReader.FindManagedId(entity,tx);if(id==null)throw new InvalidOperationException("Đối tượng chưa thuộc lưới Axis. Dùng Quét nhận trục.");grid=GridReader.Managed(doc.Database,tx,id);
-                            }else if(action=="grid-refresh")grid=GridReader.Refresh(doc.Database,tx,panel.Draft.Grid);
+                            }else if(action=="grid-refresh")grid=GridReader.Refresh(doc.Database,tx,panel.Draft.Grid,panel.Draft.Origin);
                             else{var selection=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\nQuét chọn trục Line/Polyline hoặc block chứa trục / đầu trục: "});if(selection.Status!=PromptStatus.OK)return;var ids=selection.Value.GetObjectIds();var layers=AxisBlocks.ChooseLayers(doc.Database,tx,ids,panel.Resources);if(layers==null)return;grid=GridReader.Scan(doc.Database,tx,ids,layers);}
-                            panel.Change(()=>panel.Draft.Grid=grid);panel.Preview.Fit();panel.Status.Text="Đã nhận "+grid.Axes.Count+" trục · "+grid.Name+". Kiểm tra preview rồi Bố trí móng tự động; móng đã có chưa bị dịch chuyển.";return;
+                            if(action!="grid-refresh")GridReader.Localize(grid,panel.Draft.Origin);panel.Change(()=>panel.Draft.Grid=grid);panel.Preview.Fit();panel.Status.Text="Đã nhận "+grid.Axes.Count+" trục · "+grid.Name+". Kiểm tra preview rồi Bố trí móng tự động; móng đã có chưa bị dịch chuyển.";return;
                         }
                     }
                     if(action=="pick"){
@@ -122,12 +139,30 @@ namespace FoundationStrip
                         var point=picked.PickedPoint.TransformBy(doc.Editor.CurrentUserCoordinateSystem);var p=new V(point.X-panel.Draft.Origin.X,point.Y-panel.Draft.Origin.Y);
                         var f=panel.Draft.Footings.OrderBy(x=>V.Distance(p,x.A,x.B)).FirstOrDefault();if(f!=null){panel.Preview.Selected=new HashSet<string>{f.Id};panel.Preview.SelectionChanged();panel.Preview.Fit(new[]{f});}return;
                     }
-                    if(action=="place"){var p=Point(doc,"Chọn mốc đặt mặt bằng (mốc 0,0 của preview)");panel.Change(()=>{panel.Draft.Origin=p;panel.Draft.Placed=true;});return;}
+                    if(action.StartsWith("reset-",StringComparison.Ordinal)){
+                        if(panel.Dirty)throw new InvalidOperationException("Áp dụng hoặc đọc lại bản nháp trước khi khôi phục ghi chú.");Project restored;
+                        using(var tx=doc.Database.TransactionManager.StartTransaction())using(var assets=Library.Import(doc.Database,tx,panel.Draft.Bindings)){restored=Cad.ResetAnnotations(doc.Database,tx,panel.Baseline.Revision,action.Substring(6),assets);tx.Commit();}
+                        drafts.Remove(doc);panel.Set(restored);using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())panel.SetPlans(PlanStore.Read(doc.Database,tx));doc.Editor.Regen();panel.Status.Text="Đã khôi phục đối tượng mất / đưa đối tượng còn liên kết về mặc định. Hình móng giữ nguyên.";return;
+                    }
+                    if(action=="reconnect"||action=="anchor"){
+                        if(panel.Dirty)throw new InvalidOperationException("Áp dụng hoặc đọc lại bản nháp trước khi thao tác vị trí.");
+                        Project connected;
+                        if(action=="reconnect"){var pick=doc.Editor.GetEntity("\nChọn block mặt bằng gốc đã MOVE: ");if(pick.Status!=PromptStatus.OK)return;using(var tx=doc.Database.TransactionManager.StartTransaction()){connected=Cad.Reconnect(doc.Database,tx,panel.Baseline.Revision,pick.ObjectId);tx.Commit();}}
+                        else{var anchor=Point(doc,"Chọn điểm chèn mới (giữ nguyên vị trí hình)");using(var tx=doc.Database.TransactionManager.StartTransaction()){connected=Cad.SetAnchor(doc.Database,tx,panel.Baseline.Revision,anchor);tx.Commit();}}
+                        drafts.Remove(doc);panel.Set(connected);using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())panel.SetPlans(PlanStore.Read(doc.Database,tx));doc.Editor.Regen();panel.Status.Text="Đã cập nhật liên kết/vị trí mặt bằng.";return;
+                    }
+                    if(action=="place"){
+                        if(panel.Dirty)throw new InvalidOperationException("Áp dụng bản nháp vào CAD trước khi di chuyển toàn bộ mặt bằng.");
+                        var from=Point(doc,"Chọn điểm gốc trên mặt bằng móng");var extras=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\nQuét chọn thêm trục/nền/đối tượng đi cùng, Enter để bỏ qua: "});if(extras.Status==PromptStatus.Cancel)return;var options=new PromptPointOptions("\nChọn điểm đích hoặc nhập khoảng dịch: "){UseBasePoint=true,BasePoint=new Autodesk.AutoCAD.Geometry.Point3d(from.X,from.Y,0).TransformBy(doc.Editor.CurrentUserCoordinateSystem.Inverse())};
+                        var picked=doc.Editor.GetPoint(options);if(picked.Status!=PromptStatus.OK)return;var to=picked.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem);Project moved;
+                        using(var tx=doc.Database.TransactionManager.StartTransaction()){moved=Cad.MovePlan(doc.Database,tx,panel.Baseline.Revision,new V(to.X-from.X,to.Y-from.Y),extras.Status==PromptStatus.OK?extras.Value.GetObjectIds():new ObjectId[0]);tx.Commit();}
+                        drafts.Remove(doc);panel.Set(moved);using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())panel.SetPlans(PlanStore.Read(doc.Database,tx));doc.Editor.Regen();panel.Status.Text="Đã di chuyển toàn bộ mặt bằng và cập nhật vị trí. Có thể tiếp tục chỉnh sửa; Undo CAD để hoàn tác.";return;
+                    }
                     if(action=="pad-point"){panel.AddPad(Point(doc,"Chọn tâm móng đơn"));panel.Preview.Fit();return;}if(action=="points"||action=="beam-points"||action=="stair-points"||action=="brick-points"){var a=Point(doc,"Đầu tuyến tim dầm móng");var b=Point(doc,"Cuối tuyến tim dầm móng");if(action=="brick-points")panel.AddBrick(a,b);else if(action=="points")panel.Add(a,b);else panel.AddComponent(a,b,action=="stair-points"?"stair":"beam");panel.Preview.Fit();return;}
                     if(action=="background"||action=="import"){
                         var result=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding=action=="background"?"\nChọn nền trục / cột 2D: ":"\nChọn Line / Polyline tuyến tim dầm: "});if(result.Status!=PromptStatus.OK)return;
                         var lines=new List<BackgroundLine>();var skipped=new List<string>();using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction()){foreach(var id in result.Value.GetObjectIds()){var e=(Entity)tx.GetObject(id,OpenMode.ForRead);if(e.OwnerId!=SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))throw new InvalidOperationException("Chọn đối tượng trực tiếp trong Model.");if(action=="import"&&!(e is Line)&&!(e is Polyline))throw new InvalidOperationException("Tuyến chỉ nhận Line / Polyline cạnh thẳng.");lines.AddRange(action=="background"?Cad.BackgroundLines(e,tx,skipped):Cad.Lines(e,tx));if(lines.Count>10000)throw new InvalidOperationException("Nền quá nhiều nét; chọn phạm vi nhỏ hơn.");}}
-                        if(action=="background"){if(lines.Count==0)throw new InvalidOperationException("Không có nét nền được hỗ trợ. Bỏ qua: "+string.Join(", ",skipped.Take(6)));panel.Change(()=>panel.Draft.Background=lines);panel.Status.Text="Đã đọc "+lines.Count+" đoạn nền"+(skipped.Count==0?".":"; bỏ qua "+skipped.Count+" đối tượng: "+string.Join(", ",skipped.Take(6))+". Các đối tượng bị bỏ qua không hiển thị và không theo dõi trong nền.");}else panel.Change(()=>{foreach(var l in lines){var f=panel.Create(l.A,l.B);panel.Draft.Number(f);panel.Draft.Footings.Add(f);}});panel.Preview.Fit();return;
+                        if(action=="background"){if(lines.Count==0)throw new InvalidOperationException("Không có nét nền được hỗ trợ. Bỏ qua: "+string.Join(", ",skipped.Take(6)));foreach(var line in lines){line.A-=panel.Draft.Origin;line.B-=panel.Draft.Origin;}panel.Change(()=>panel.Draft.Background=lines);panel.Status.Text="Đã đọc "+lines.Count+" đoạn nền"+(skipped.Count==0?".":"; bỏ qua "+skipped.Count+" đối tượng: "+string.Join(", ",skipped.Take(6))+". Các đối tượng bị bỏ qua không hiển thị và không theo dõi trong nền.");}else {var local=lines.Select(l=>new BackgroundLine{A=l.A-panel.Draft.Origin,B=l.B-panel.Draft.Origin}).ToList();panel.ImportLines(local);}panel.Preview.Fit();return;
                     }
                     if(action=="apply"||action=="restore"){
                         if(action=="restore"&&MessageBox.Show("Tái tạo hình từ dữ liệu đang hiện trên preview?\nCác hình còn tồn tại thuộc addin sẽ được thay; dữ liệu móng, mã và thông số được giữ. Thay đổi thủ công trên các hình đó không được giữ. Trục/nền không bị sửa.","Khôi phục hình móng",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
@@ -137,12 +172,14 @@ namespace FoundationStrip
                         if((int)current["Revision"]!=libraryRevision||Codec.Write(actual)!=Codec.Write(loadedBindings))throw new InvalidOperationException("Cấu hình kho đã đổi. Đọc lại thư viện và kiểm tra trước khi áp dụng.");
                         if(Codec.Write(panel.Draft.Bindings)!=Codec.Write(loadedBindings))throw new InvalidOperationException("Lưu lựa chọn thư viện trước khi áp dụng.");
                         var candidate=Codec.Clone(panel.Draft);candidate.Normalize();if(candidate.Validate().Count>0)throw new InvalidOperationException(string.Join("\n",candidate.Validate()));
+                        string changed;using(var check=doc.Database.TransactionManager.StartOpenCloseTransaction())changed=Cad.ChangedBackground(doc.Database,check,candidate);
+                        if(changed!=null){if(MessageBox.Show("Nền CAD đã thay đổi (#"+changed+"). Bỏ liên kết nền cũ và tiếp tục áp dụng móng?\nChọn Không để hủy và chọn lại nền; hình móng không tự dịch theo nền.","Nền tham chiếu đã đổi",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;candidate.Background.Clear();}
                         // Complete all work in one command transaction; rollback also restores erased output.
                         using(var tx=doc.Database.TransactionManager.StartTransaction())using(var assets=Library.Import(doc.Database,tx,candidate.Bindings)){Cad.Apply(doc.Database,tx,candidate,panel.Baseline.Revision,assets,action=="restore");tx.Commit();}
                         drafts.Remove(doc);panel.Set(candidate);doc.Editor.Regen();panel.Status.Text="Đã áp dụng "+candidate.Footings.Count+" cấu kiện. Save DWG để giữ dữ liệu và liên kết.";
                     }
                 }
-            }catch(System.Exception ex){panel.Status.Text=(ex is Rainmaker.Library.Reader.LibraryReadException re?re.Code+" · ":"")+ex.Message;doc.Editor.WriteMessage("\nFoundationStrip: "+panel.Status.Text);}
+            }catch(System.Exception ex){panel.Status.Text=(ex is Rainmaker.Library.Reader.LibraryReadException re?re.Code+" · ":"")+ex.Message;doc.Editor.WriteMessage("\nFoundationStrip: "+panel.Status.Text);try{var dir=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FoundationStrip","diagnostics");System.IO.Directory.CreateDirectory(dir);System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"last-error.txt"),DateTime.UtcNow.ToString("o")+"\nAction="+action+"\nRevision="+panel.Baseline.Revision+"\n"+ex);}catch{} }
             finally{busy=false;panel.IsEnabled=true;}
         }
         static void DemandModel(Database db){if(!db.TileMode)throw new InvalidOperationException("Chuyển sang Model trước khi thao tác.");if(db.Insunits!=UnitsValue.Millimeters&&db.Insunits!=UnitsValue.Undefined)throw new InvalidOperationException("Bản đầu dùng tọa độ mm. Chuyển đổi bản vẽ về mm trước khi dùng.");}

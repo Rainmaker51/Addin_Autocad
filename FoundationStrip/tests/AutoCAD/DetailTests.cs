@@ -33,7 +33,7 @@ internal static class DetailTests
             using(var tx=db.TransactionManager.StartOpenCloseTransaction()){
                 var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var refs=PlanEntities.Read(model,tx).OfType<BlockReference>().ToList();if(refs.Count!=jobs.Count||tx.GetObject(foreign,OpenMode.ForRead).IsErased)throw new InvalidOperationException("Insertion changed existing CAD.");
                 var boxes=refs.Select(r=>r.GeometricExtents).ToList();
-                if(Math.Abs(boxes[0].MinPoint.X-10000)>.1||Math.Abs(boxes[0].MaxPoint.Y-20000)>.1||boxes[1].MinPoint.X<boxes[0].MaxPoint.X+499||boxes[2].MaxPoint.Y>boxes[0].MinPoint.Y-499)throw new InvalidOperationException("Detail grid overlaps or point placement failed.");
+                double rowTop=20000;foreach(string group in new[]{"strip","beam","stair","pad","brick"}){var members=Enumerable.Range(0,jobs.Count).Where(i=>jobs[i].Group==group).OrderBy(i=>jobs[i].Code,StringComparer.OrdinalIgnoreCase).ToList();if(members.Count==0)continue;double x=10000,bottom=rowTop;foreach(int i in members){if(Math.Abs(boxes[i].MinPoint.X-x)>.1||Math.Abs(boxes[i].MaxPoint.Y-rowTop)>.1)throw new InvalidOperationException("Detail category row, code order, extents gap or point placement failed.");x=boxes[i].MaxPoint.X+500;bottom=Math.Min(bottom,boxes[i].MinPoint.Y);}rowTop=bottom-500;}
             }
             db.SaveAs(Path.Combine(root,"details-in-current-drawing.dwg"),DwgVersion.Current);
         }

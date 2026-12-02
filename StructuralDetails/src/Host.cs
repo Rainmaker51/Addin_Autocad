@@ -22,19 +22,20 @@ using Exception=System.Exception;
 [assembly:System.Runtime.CompilerServices.InternalsVisibleTo("StructuralDetails.UiTests")]
 namespace StructuralDetails
 {
-    public sealed class Host : ICadManagedAddin,IExtensionApplication
+    public sealed partial class Host : ICadManagedAddin,IExtensionApplication
     {
         static PaletteSet palette;static Panel panel;static Action<string> dispatch;static string pending;static Document requested;static bool busy;
         static Job testedJob;static string testedFile;
         public IReadOnlyList<CadRibbonPin> ManagedCommands=>new[]{new CadRibbonPin{Command="SDKOPEN",Label="Thư viện chi tiết kết cấu",Icon="Thư viện",Description="Kho mẫu kết cấu độc lập: đăng ký, quy tắc, xuất thử và phiên bản"},new CadRibbonPin{Command="SDKACTION",Label="Thao tác thư viện chi tiết (không ghim)"}};
         public void Initialize(){}public void InitializeManaged(Action<string> callback){dispatch=callback;}
-        public void Terminate(){palette?.Dispose();palette=null;panel=null;dispatch=null;pending=null;requested=null;}
+        public void Terminate(){panel?.AnnotationWindow?.Close();palette?.Dispose();palette=null;panel=null;dispatch=null;pending=null;requested=null;}
         [CommandMethod("SDKOPEN")]public void Open(){if(palette==null){panel=new Panel(Request);palette=new PaletteSet("Thư viện chi tiết kết cấu",new Guid("c53fa0f4-2788-42bf-a24c-11f4485ed749")){MinimumSize=new System.Drawing.Size(880,650),Size=new System.Drawing.Size(1380,900)};palette.AddVisual("Quản lý mẫu",panel,true);}palette.Visible=true;}
         static void Request(string action){if(busy||pending!=null)return;if(dispatch==null){panel.Status.Text="Mở qua Manager để điều phối thao tác.";return;}if(Convert.ToInt32(App.GetSystemVariable("CMDACTIVE"))!=0){panel.Status.Text="Kết thúc lệnh CAD trước.";return;}requested=App.DocumentManager.MdiActiveDocument;pending=action;try{dispatch("SDKACTION");}catch{pending=null;throw;}}
         [CommandMethod("SDKACTION",CommandFlags.Session)]public void Action()
         {
             if(pending==null||busy||panel==null)return;string action=pending;pending=null;var doc=App.DocumentManager.MdiActiveDocument;if(doc!=requested){panel.Status.Text="DWG đã đổi; chọn lại thao tác.";return;}busy=true;panel.IsEnabled=false;
             try{
+                if(action.StartsWith("note-",StringComparison.Ordinal)){AnnotationAction(doc,action);return;}
                 if(action=="choose-root"){using(var dialog=new System.Windows.Forms.FolderBrowserDialog{Description="Chọn thư mục kho mẫu kết cấu riêng, khác kho QA",SelectedPath=panel.Root.Text})if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK){panel.Root.Text=dialog.SelectedPath;Store.Configure(dialog.SelectedPath);panel.Reload();}return;}
                 if(action=="create-root"){panel.Store=new Store(panel.Root.Text);panel.Store.Create();Store.Configure(panel.Root.Text);panel.Reload();return;}
                 if(action=="edit"||action=="variant"){var chosen=panel.Selected??throw new InvalidOperationException("Chọn mẫu.");var spec=panel.Store.Resolve(chosen);if(action=="variant"){spec.Id=Guid.NewGuid().ToString("N");spec.Revision=0;spec.Code=null;spec.Name+=" · biến thể";}string copy=NewWork("source.dwg");File.Copy(panel.Store.InRoot(chosen.Asset),copy);panel.SetDraft(spec,copy);App.DocumentManager.Open(copy,false);panel.Status.Text="Đã mở bản chụp làm việc riêng. Không sửa gói mẫu đã xuất. Với biến thể, nhập B/H ở tab Xuất thử rồi Lưu kết quả làm biến thể.";return;}

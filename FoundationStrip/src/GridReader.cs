@@ -66,12 +66,13 @@ namespace FoundationStrip
                 var references=lines.GroupBy(l=>l.Handle).SelectMany(g=>g.Select((line,index)=>new {line,key=g.Key+"-"+index})).Where(v=>OnLine(v.line.A,axis)&&OnLine(v.line.B,axis)).Select(v=>v.key).OrderBy(v=>v,StringComparer.Ordinal).ToArray();axis.Key=(axis.Vertical?"X":"Y")+string.Join("_",references);
                 var names=heads.Where(h=>OnLine(h.Item1,axis)).Select(h=>h.Item2).Distinct().ToArray();if(names.Length>1)throw new InvalidOperationException("Hai đầu trục có tên khác nhau. Chỉ chọn trục và đầu trục tương ứng.");if(names.Length==1){axis.Label=names[0];axis.SourceLabel=true;}}return result;
         }
-        internal static AxisPlan Refresh(Database db,Transaction tx,AxisPlan old)
+        internal static void Localize(AxisPlan grid,V origin){foreach(var a in grid.Axes){a.A-=origin;a.B-=origin;}grid.Boundary=grid.Boundary.Select(v=>v-origin).ToList();}
+        internal static AxisPlan Refresh(Database db,Transaction tx,AxisPlan old,V origin=default(V))
         {
             if(old==null)throw new InvalidOperationException("Chưa nhận hệ trục.");AxisPlan fresh;
             if(old.ManagedId!=null)fresh=Managed(db,tx,old.ManagedId);
             else{var handles=old.Sources.Select(s=>s.Handle).Concat(old.ScanReferences.Select(s=>s.Handle)).Distinct().ToArray();var ids=handles.Select(handle=>Cad.Resolve(db,tx,handle)?.ObjectId??ObjectId.Null).Where(id=>!id.IsNull).Distinct().ToArray();if(ids.Length!=handles.Length)throw new InvalidOperationException("Trục nguồn đã xóa. Quét nhận lại đầy đủ.");fresh=Scan(db,tx,ids,old.ScanLayers);foreach(var axis in fresh.Axes){var prior=old.Axes.FirstOrDefault(a=>a.Key==axis.Key);if(prior!=null&&!axis.SourceLabel)axis.Label=prior.Label;}}
-            if(old.Boundary.Count>0&&Codec.Write(old.Boundary)!=Codec.Write(old.DefaultBoundary())){fresh.ValidateBoundary(old.Boundary);fresh.Boundary=old.Boundary;}return fresh;
+            Localize(fresh,origin);if(old.Boundary.Count>0&&Codec.Write(old.Boundary)!=Codec.Write(old.DefaultBoundary())){fresh.ValidateBoundary(old.Boundary);fresh.Boundary=old.Boundary;}return fresh;
         }
         internal static void Verify(Database db,Transaction tx,AxisPlan grid)
         {
