@@ -1,0 +1,6 @@
+﻿{
+    "diagnosticAssemblyHash":  "24F8AE4244EFC529DFCB7E2A8B4F87FCEA57CD2CB88EB9EF4B6F557646629572",
+    "conclusion":  "Same geometry loses boundary lines at large WCS coordinates; local-origin trial retains 12 beam boundary segments",
+    "exactScreenshotProjectInspected":  false,
+    "productCodeChanged":  false
+}
