@@ -1,0 +1,35 @@
+{
+  "sourceFile": "Mẫu chi tiết dầm.dwg",
+  "sourceSha256": "C8C804FBFF9C2B267ACFCF8D14D15DBEC383EEC5291452668654E7E8C6E72A8B",
+  "readOnly": true,
+  "titleBlocks": 89,
+  "sectionGroups": 83,
+  "longitudinalGroups": 6,
+  "fieldObjects": 1747,
+  "fieldStatus": [
+    "Success"
+  ],
+  "sectionBlock": "QA_KH_DAM",
+  "sectionParameters": [
+    "CAO DAM",
+    "RONG DAM",
+    "KI HIEU",
+    "Distance3"
+  ],
+  "driverAttributes": [
+    "TCK",
+    "CD",
+    "SL",
+    "DK",
+    "COS"
+  ],
+  "fieldReferenceTypes": [
+    "AttributeReference",
+    "RotatedDimension",
+    "Line",
+    "Polyline"
+  ],
+  "productionCodeChanged": false,
+  "newExportImplemented": false,
+  "renderNote": "Read-only line/text extraction, not a native plot; fonts/colors/hatches may differ."
+}

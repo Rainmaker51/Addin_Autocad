@@ -1,4 +1,6 @@
-# Thư viện chi tiết kết cấu — StructuralDetails 0.3.0
+# Thư viện chi tiết kết cấu — StructuralDetails 0.4.0
+
+0.4.0: [Dầm sàn và dầm nhiều nhịp](docs/RELEASE-0.4.0.md), dùng cùng BeamSlab 0.6.0. Nạp bộ mẫu, cấu hình tai/nhịp, xuất thử và FIELD.
 
 0.3.0: [Nhãn mặt bằng cấu kiện](docs/RELEASE-0.3.0.md). Quản lý mẫu block ATT riêng theo nhóm trong cùng kho kết cấu, tách khỏi danh mục mặt cắt và QA. Đăng ký/cập nhật từ CAD, mở bản sao, đổi tên giữ ID/hình và ngừng dùng/khôi phục. Dùng cùng FoundationStrip 0.17.0.
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -11,6 +11,37 @@ using J=StructuralDetails.Protocol.Json;
 [assembly:CommandClass(typeof(NativeTests))]
 public class NativeTests
 {
+    [CommandMethod("SDKBEAMTEST")]
+    public void BeamRecipes()
+    {
+        string root=Environment.GetEnvironmentVariable("SDK_TEST_ROOT");
+        try
+        {
+            var models=J.Read<List<MaintenanceUpdate>>(File.ReadAllText(Path.Combine(root,"beam-models.json")));
+            var fixture=new Store(Path.Combine(root,"beam-warehouse"));fixture.Create();
+            foreach(var u in models)fixture.Publish(u.Template,u.Asset,fixture.Read().Revision,true);
+            var snapshot=fixture.Read();int count=0;
+            foreach(var family in new[]{"beam-slab-section","beam-slab-line"})
+            {
+                var t=fixture.Select(snapshot,new Query{Category="beam-slab",Family=family,Form="any",B=220,H=525,BD=220}).Template;
+                var beam=new BeamDetailInput{Longitudinal=family=="beam-slab-line",LeftLevel=3900,RightLevel=3750,SectionForm=6,Spans={new BeamSpan{Length=4500,B=220,H=525,Level=3900},new BeamSpan{Length=2500,B=220,H=525,Level=3900}}};
+                var file=Path.Combine(root,family+".dwg");
+                CadEngine.Generate(new Job{Code="SDK-TEST",Name=family,Asset=fixture.InRoot(t.Asset),AssetHash=t.AssetHash,Template=fixture.Resolve(t),Beam=beam,Values=new Dictionary<string,double>(t.Source){["B"]=220,["H"]=525,["L"]=7220,["LEVEL"]=3900,["DK"]=20}},file);
+                using(var db=new Database(false,true))
+                {
+                    db.ReadDwgFile(file,FileOpenMode.OpenForReadAndAllShare,false,null);
+                    using(var tx=db.TransactionManager.StartTransaction())
+                    {
+                        var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);
+                        CadEngine.Evaluate(db,tx,model.Cast<ObjectId>());if(model.Cast<ObjectId>().SelectMany(id=>CadEngine.Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx)).Count(o=>o.HasFields)<10)throw new InvalidOperationException("Missing live FIELD links");tx.Commit();
+                    }
+                }
+                count++;
+            }
+            if(new BeamSpan{Length=4500}.Reinforcement!=1200||!new BeamSpan{Length=2500}.Through)throw new InvalidOperationException("Quarter/short span rules");
+            File.WriteAllText(Path.Combine(root,"beam-producer-result.txt"),"PASS StructuralDetails native beam families: "+count+"; H525/DK20; FIELD save/reopen; quarter/short-span rules");
+        }catch(System.Exception e){File.WriteAllText(Path.Combine(root,"beam-producer-result.txt"),"FAIL "+e);}
+    }
     [CommandMethod("SDKDIAMETERTEST")]
     public void AutomaticDiameters()
     {

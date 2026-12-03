@@ -36,6 +36,21 @@ namespace StructuralDetails
             if(pending==null||busy||panel==null)return;string action=pending;pending=null;var doc=App.DocumentManager.MdiActiveDocument;if(doc!=requested){panel.Status.Text="DWG đã đổi; chọn lại thao tác.";return;}busy=true;panel.IsEnabled=false;
             try{
                 if(action.StartsWith("note-",StringComparison.Ordinal)){AnnotationAction(doc,action);return;}
+                if(action=="beam-config"){ConfigureBeamTest();return;}
+                if(action=="beam-import")
+                {
+                    var dialog=new Microsoft.Win32.OpenFileDialog{Filter="Mẫu chi tiết dầm (*.dwg)|*.dwg"};if(dialog.ShowDialog()!=true)return;
+                    var directory=Path.GetDirectoryName(NewWork("beam-import.dwg"));
+                    var models=CadEngine.RegisterBeamModels(dialog.FileName,directory);
+                    var before=panel.Store.Read();
+                    foreach(var model in models)
+                    {
+                        var old=before.Items.Where(t=>!t.Retired && t.Family==model.Item1.Family && Math.Abs(t.Source["B"]-model.Item1.Source["B"])<.01 && Math.Abs(t.Source["H"]-model.Item1.Source["H"])<.01).OrderByDescending(t=>t.Revision).FirstOrDefault();
+                        if(old!=null)model.Item1.Id=old.Id;
+                        panel.Store.Publish(model.Item1,model.Item2,panel.Store.Read().Revision,true);
+                    }
+                    panel.Reload();panel.Status.Text="Đã thử FIELD/tai sàn và đăng ký "+models.Count+" mẫu dầm. Bản vẽ nguồn giữ nguyên.";return;
+                }
                 if(action=="choose-root"){using(var dialog=new System.Windows.Forms.FolderBrowserDialog{Description="Chọn thư mục kho mẫu kết cấu riêng, khác kho QA",SelectedPath=panel.Root.Text})if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK){panel.Root.Text=dialog.SelectedPath;Store.Configure(dialog.SelectedPath);panel.Reload();}return;}
                 if(action=="create-root"){panel.Store=new Store(panel.Root.Text);panel.Store.Create();Store.Configure(panel.Root.Text);panel.Reload();return;}
                 if(action=="edit"||action=="variant"){var chosen=panel.Selected??throw new InvalidOperationException("Chọn mẫu.");var spec=panel.Store.Resolve(chosen);if(action=="variant"){spec.Id=Guid.NewGuid().ToString("N");spec.Revision=0;spec.Code=null;spec.Name+=" · biến thể";}string copy=NewWork("source.dwg");File.Copy(panel.Store.InRoot(chosen.Asset),copy);panel.SetDraft(spec,copy);App.DocumentManager.Open(copy,false);panel.Status.Text="Đã mở bản chụp làm việc riêng. Không sửa gói mẫu đã xuất. Với biến thể, nhập B/H ở tab Xuất thử rồi Lưu kết quả làm biến thể.";return;}
@@ -72,7 +87,12 @@ namespace StructuralDetails
         static void Test(Document doc)
         {
             panel.Read();panel.Draft.Validate();if(!File.Exists(panel.DraftAsset))throw new InvalidOperationException("Đăng ký hoặc chọn mẫu để sửa trước.");if(doc!=null&&string.Equals(doc.Name,panel.DraftAsset,StringComparison.OrdinalIgnoreCase))using(doc.LockDocument())doc.Database.SaveAs(panel.DraftAsset,DwgVersion.AC1032);
-            string output=NewWork("test.dwg");var values=new Dictionary<string,double>(panel.Draft.Source){["B"]=panel.Number("TestB"),["H"]=panel.Number("TestH"),["DK"]=panel.Number("TestDK")};if(panel.Draft.Category=="pad")values["L"]=panel.Number("TestL");var job=new Job{Name="test",Code="THU-MAU",Asset=panel.DraftAsset,AssetHash=Store.HashFile(panel.DraftAsset),Template=StructuralDetails.Protocol.Json.Copy(panel.Draft),Values=values};if(panel.Draft.Recipe.Kind=="masonry"){job.Masonry=StructuralDetails.Protocol.Json.Copy(panel.Draft.Recipe.Masonry);job.Masonry.Courses.Last().Width=values["B"];job.Masonry.BeamHeight=values["H"]-job.Masonry.Courses.Sum(c=>c.Height);}CadEngine.Generate(job,output);testedJob=job;testedFile=output;
+            string output=NewWork("test.dwg");var values=new Dictionary<string,double>(panel.Draft.Source){["B"]=panel.Number("TestB"),["H"]=panel.Number("TestH"),["DK"]=panel.Number("TestDK")};if(panel.Draft.Category=="pad")values["L"]=panel.Number("TestL");var job=new Job{Name="test",Code="THU-MAU",Asset=panel.DraftAsset,AssetHash=Store.HashFile(panel.DraftAsset),Template=StructuralDetails.Protocol.Json.Copy(panel.Draft),Values=values};if(panel.Draft.Recipe.Kind=="beam-section"||panel.Draft.Recipe.Kind=="beam-line")
+            {
+                job.Beam=panel.Draft.Recipe.BeamExample==null?new BeamDetailInput{LeftLevel=values["LEVEL"],RightLevel=values["LEVEL"]-150,SectionForm=6,Spans={new BeamSpan{Length=4500,B=values["B"],H=values["H"],Level=values["LEVEL"]},new BeamSpan{Length=2500,B=values["B"],H=values["H"],Level=values["LEVEL"]}}}:Protocol.Json.Copy(panel.Draft.Recipe.BeamExample);
+                job.Beam.Longitudinal=panel.Draft.Recipe.Kind=="beam-line";
+                foreach(var span in job.Beam.Spans){span.B=values["B"];span.H=values["H"];}
+            };if(panel.Draft.Recipe.Kind=="masonry"){job.Masonry=StructuralDetails.Protocol.Json.Copy(panel.Draft.Recipe.Masonry);job.Masonry.Courses.Last().Width=values["B"];job.Masonry.BeamHeight=values["H"]-job.Masonry.Courses.Sum(c=>c.Height);}CadEngine.Generate(job,output);testedJob=job;testedFile=output;
             using(var db=new Database(false,true)){db.ReadDwgFile(output,FileOpenMode.OpenForReadAndAllShare,false,null);using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);panel.Preview.Lines=CadEngine.Sketch(db,tx,model.Cast<ObjectId>());panel.Preview.InvalidateVisual();}}
             panel.TestedStamp=Stamp();App.DocumentManager.Open(output,false);panel.Status.Text="Xuất thử đạt kiểm tra FIELD và lưu/mở lại. Kiểm tra hình trên CAD. Có thể Xuất mẫu vào kho hoặc Lưu kết quả thử làm biến thể.";
         }

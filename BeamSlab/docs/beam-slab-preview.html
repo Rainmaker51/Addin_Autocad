@@ -1,0 +1,653 @@
+<style>
+  #beam-slab-demo {
+    color-scheme: dark; --bg:#101720; --panel:#192331; --input:#202d3f; --border:#637b98;
+    --rule:#33465d; --text:#e6edf7; --muted:#a8b8cc; --blue:#94b9ff; --selected:#243f66;
+    --yellow:#f3cb83; --green:#9bd9b8; --plot:#0d1520;
+    background:var(--bg); color:var(--text); font:13px/1.45 "Segoe UI",system-ui,sans-serif;
+    border:1px solid var(--rule); border-radius:8px; overflow:hidden; position:relative;
+  }
+  #beam-slab-demo * { box-sizing:border-box }
+  #beam-slab-demo h2,#beam-slab-demo h3,#beam-slab-demo p { margin:0 }
+  #beam-slab-demo h2 { font-size:22px; font-weight:650; letter-spacing:-.3px }
+  #beam-slab-demo h3 { font-size:14px; font-weight:600 }
+  #beam-slab-demo .bs-top { padding:10px 12px 0 }
+  #beam-slab-demo .bs-top small { display:block; color:var(--muted); margin-top:1px }
+  #beam-slab-demo .bs-source { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:6px 0 }
+  #beam-slab-demo .bs-grid { display:grid; grid-template-columns:minmax(218px,28%) minmax(0,1fr) }
+  #beam-slab-demo aside { background:var(--bg); padding:0 12px 12px; border-right:4px solid var(--rule) }
+  #beam-slab-demo .bs-tabs { display:flex; flex-wrap:wrap; gap:4px; padding-bottom:8px; border-bottom:1px solid var(--rule) }
+  #beam-slab-demo button,#beam-slab-demo select { font:inherit; color:var(--text); background:var(--input); border:1px solid var(--border); border-radius:5px; min-height:32px; padding:5px 8px; max-width:100% }
+  #beam-slab-demo button:disabled,#beam-slab-demo select:disabled { opacity:1 }
+  #beam-slab-demo button:hover { background:var(--selected) }
+  #beam-slab-demo button:focus-visible,#beam-slab-demo select:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+  #beam-slab-demo button[aria-pressed=true] { background:var(--selected); border-color:var(--blue); color:#fff }
+  #beam-slab-demo .bs-settings { padding:14px 0 0 }
+  #beam-slab-demo .bs-values { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 16px }
+  #beam-slab-demo .bs-value { display:block; padding:6px 8px; margin-top:4px; background:var(--input); border:1px solid var(--rule); border-radius:4px; font-variant-numeric:tabular-nums }
+  #beam-slab-demo .bs-label { color:var(--muted); font-size:12px }
+  #beam-slab-demo .bs-swatch { width:25px; height:0; border-top:2px solid var(--blue); display:inline-block; flex:none }
+  #beam-slab-demo .bs-dash { border-top:2px dashed var(--yellow) }
+  #beam-slab-demo .bs-step { border-color:var(--green) }
+  #beam-slab-demo .bs-hole { border-color:#c1a8f1 }
+  #beam-slab-demo .bs-resources { display:grid; gap:10px; margin-top:12px }
+  #beam-slab-demo .bs-resources div { padding:0 0 7px; border-bottom:1px solid var(--rule) }
+  #beam-slab-demo .bs-work { min-width:0; background:var(--plot) }
+  #beam-slab-demo .bs-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:0 8px 5px; border-bottom:1px solid var(--rule); background:var(--bg) }
+  #beam-slab-demo .bs-toolbar label { display:inline-flex; align-items:center; gap:3px; padding:2px }
+  #beam-slab-demo .bs-toolbar input { accent-color:var(--blue) }
+  #beam-slab-demo .bs-drawing { padding:10px 12px 8px }
+  #beam-slab-demo canvas { width:100%; display:block; background:var(--plot); border-radius:4px }
+  #beam-slab-demo .bs-plan { height:clamp(230px,34vw,365px) }
+  #beam-slab-demo .bs-detail { height:152px }
+  #beam-slab-demo .bs-node { padding:9px 12px 7px; border-top:1px solid var(--rule); background:var(--plot) }
+  #beam-slab-demo .bs-node-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px }
+  #beam-slab-demo .bs-demo-control { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+  #beam-slab-demo .bs-note { color:var(--muted); padding:6px 0 3px; min-height:33px }
+  #beam-slab-demo .bs-legend { display:flex; flex-wrap:wrap; gap:8px 16px; padding:10px 12px; border-top:1px solid var(--rule); background:var(--panel) }
+  #beam-slab-demo .bs-legend span { display:inline-flex; gap:7px; align-items:center; font-size:12px }
+  #beam-slab-demo .bs-table { overflow:auto; background:var(--panel); min-height:88px; border-top:1px solid var(--rule) }
+  #beam-slab-demo table { width:100%; border-collapse:collapse; text-align:left; white-space:nowrap }
+  #beam-slab-demo th,#beam-slab-demo td { padding:5px 9px; border-bottom:1px solid var(--rule) }
+  #beam-slab-demo th { background:var(--input); color:var(--muted); font-weight:600 }
+  #beam-slab-demo .bs-bottom { padding:5px 8px 7px; border-top:1px solid var(--rule) }
+  #beam-slab-demo .bs-actions { display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; margin-top:5px }
+  #beam-slab-demo .bs-actions > div { display:flex; flex-wrap:wrap; gap:5px }
+  #beam-slab-demo .bs-actions > div:last-child { margin-left:auto }
+  #beam-slab-demo .bs-bottom .bs-primary { background:var(--blue); color:#101f36; font-weight:600 }
+  #beam-slab-demo .bs-popup { position:absolute; z-index:10; min-width:min(178px,100%); max-width:calc(100% - 8px); background:var(--panel); border:1px solid var(--border); color:var(--text); padding:3px; box-shadow:0 5px 12px #0006 }
+  #beam-slab-demo .bs-popup button { display:block; width:100%; min-height:25px; border:0; border-radius:0; background:transparent; padding:3px 12px 3px 19px; text-align:left }
+  #beam-slab-demo .bs-popup button:hover,#beam-slab-demo .bs-popup button:focus-visible { background:var(--selected); outline-offset:-2px }
+  #beam-slab-demo .bs-display { width:min(260px,100%); padding:9px 13px }
+  #beam-slab-demo .bs-display label { display:flex; gap:7px; align-items:center; min-height:29px }
+  #beam-slab-demo .bs-display input { accent-color:var(--blue) }
+  #beam-slab-demo .bs-display .bs-scale { display:grid; gap:3px; margin:5px 0 }
+  #beam-slab-demo .bs-scale input { width:100%; min-width:0; padding:5px 8px; background:var(--input); border:1px solid var(--border); border-radius:4px; color:var(--text); font:inherit }
+  #beam-slab-demo .bs-type-dialog { color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:0; width:min(520px,calc(100% - 20px)); max-height:calc(100% - 20px); font:inherit }
+  #beam-slab-demo .bs-type-dialog::backdrop { background:#080e16b8 }
+  #beam-slab-demo .bs-type-dialog header { padding:10px 13px; border-bottom:1px solid var(--rule); background:var(--panel) }
+  #beam-slab-demo .bs-type-body { display:grid; gap:9px; padding:12px }
+  #beam-slab-demo .bs-type-body label { display:grid; gap:4px }
+  #beam-slab-demo .bs-type-body input { min-width:0; color:var(--text); background:var(--input); border:1px solid var(--border); border-radius:5px; min-height:32px; padding:5px 8px; font:inherit }
+  #beam-slab-demo .bs-type-body select { width:100% }
+  #beam-slab-demo .bs-type-body select[size] { height:93px; padding:3px }
+  #beam-slab-demo .bs-type-diagram { height:108px }
+  #beam-slab-demo .bs-route-diagram { height:62px }
+  #beam-slab-demo .bs-type-footer { display:flex; flex-wrap:wrap; gap:5px; padding:0 12px 12px }
+  #beam-slab-demo .bs-type-footer .bs-primary { background:var(--blue); color:#101f36; font-weight:600 }
+  #beam-slab-demo .bs-type-footer button:disabled { opacity:.5 }
+  #beam-slab-demo .bs-create-type { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:6px }
+  #beam-slab-demo [hidden] { display:none }
+  @media(max-width:620px) {
+    #beam-slab-demo .bs-grid { grid-template-columns:minmax(0,1fr) }
+    #beam-slab-demo aside { border-right:0; border-bottom:1px solid var(--rule) }
+    #beam-slab-demo .bs-values { margin:8px 0 5px }
+    #beam-slab-demo .bs-top,#beam-slab-demo .bs-drawing { padding-left:10px; padding-right:10px }
+  }
+  @media(pointer:coarse) {
+    #beam-slab-demo button,#beam-slab-demo select { min-height:44px }
+  }
+</style>
+<section id="beam-slab-demo" aria-label="Mẫu giao diện add-in Dầm sàn">
+  <header class="bs-top">
+    <h2>Dầm sàn</h2><small>Bản nháp minh họa · Cốt và kích thước giả lập</small>
+    <div class="bs-source">
+      <label for="beam-slab-floor">Mặt bằng</label>
+      <select id="beam-slab-floor" disabled><option>Tầng 2 · Mặt bằng dầm sàn</option></select>
+      <button type="button" data-bs-menu="plans" aria-expanded="false">Quản lý mặt bằng ▾</button>
+    </div>
+    <div class="bs-source">
+      <button type="button" data-bs-menu="sources" aria-expanded="false">Nguồn CAD ▾</button><button type="button" data-bs-menu="background" aria-expanded="false">Nền CAD ▾</button><button type="button" disabled>Đọc lại DWG</button>
+    </div>
+  </header>
+  <div class="bs-grid">
+    <aside aria-label="Bảng thông số dầm sàn">
+      <div class="bs-tabs" role="group" aria-label="Nhóm thông số">
+        <button type="button" data-bs-panel="params" aria-pressed="true">Thông số</button>
+        <button type="button" data-bs-panel="types" aria-pressed="false">Quản lý loại</button>
+        <button type="button" data-bs-panel="assets" aria-pressed="false">Tài nguyên CAD</button>
+      </div>
+      <div class="bs-settings" data-bs-content="params">
+        <h3>Cốt và chiều dày sàn</h3>
+        <div class="bs-values">
+          <div><span class="bs-label">Cốt chung</span><strong class="bs-value">+3.400 m</strong></div>
+          <div><span class="bs-label">Chiều dày</span><strong class="bs-value">120 mm</strong></div>
+          <div><span class="bs-label">Dầm D1-03</span><strong class="bs-value" data-bs-main></strong></div>
+          <div><span class="bs-label">Dầm D1-07</span><strong class="bs-value" data-bs-branch></strong></div>
+        </div>
+      </div>
+      <div class="bs-settings" data-bs-content="types" hidden>
+        <h3>Loại đang dùng</h3>
+        <div class="bs-resources"><div>Dầm chính · 220 × 500 mm</div><div>Dầm nhánh · 220 × 350 mm</div><div>Sàn thường · 120 mm</div></div>
+      </div>
+      <div class="bs-settings" data-bs-content="assets" hidden>
+        <h3>Vai trò chọn từ kho</h3>
+        <div class="bs-resources">
+          <div><span class="bs-swatch"></span> Nét thấy</div>
+          <div><span class="bs-swatch bs-dash"></span> Nét khuất</div>
+          <div><span class="bs-swatch bs-step"></span> Ranh chênh cốt / đổi chiều dày</div>
+          <div><span class="bs-swatch bs-hole"></span> Biên ô chờ</div>
+          <div>Hatch hạ cốt, đổ âm và ô chờ</div>
+        </div>
+      </div>
+    </aside>
+    <div class="bs-work">
+      <div class="bs-toolbar" aria-label="Thanh công cụ mặt bằng">
+        <button type="button" disabled>Chọn</button><button type="button" data-bs-menu="slab" aria-expanded="false">Vẽ Sàn ▾</button><button type="button" data-bs-type="beam" aria-haspopup="dialog">Vẽ Dầm</button>
+        <button type="button" data-bs-type="import" aria-haspopup="dialog">Lấy tuyến CAD</button><button type="button" disabled>Bố trí tự động</button><button type="button" data-bs-menu="group" aria-expanded="false">Gộp / Tách ▾</button>
+        <label><input type="checkbox" checked disabled> Bắt điểm</label><label><input type="checkbox" checked disabled> Khóa phương</label>
+        <button type="button" data-bs-menu="view" aria-expanded="false">Khung nhìn ▾</button><button type="button" data-bs-menu="display" aria-expanded="false">Thể hiện ▾</button>
+        <select disabled aria-label="Bộ lọc cấu kiện"><option>Tất cả</option><option>Dầm</option><option>Sàn</option><option>Ô chờ</option></select>
+      </div>
+      <div class="bs-drawing">
+        <canvas class="bs-plan" data-bs-plan role="img" aria-label="Mặt bằng mẫu với trục, cột, dầm và các ô sàn"></canvas>
+      </div>
+      <div class="bs-table">
+        <table aria-label="Bảng cấu kiện">
+          <thead><tr><th>Mã</th><th>Loại</th><th>Vị trí / trục</th><th>Tiết diện (mm)</th><th>Cốt mặt trên</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+            <tr><td>D1-03</td><td>Dầm chính</td><td>B · 1–3</td><td>220 × 500</td><td data-bs-row-main></td><td>Bản nháp</td></tr>
+            <tr><td>D1-07</td><td>Dầm nhánh</td><td>2 · A–B</td><td>220 × 350</td><td data-bs-row-branch></td><td>Bản nháp</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <footer class="bs-bottom">
+    <span class="bs-label">Tầng 2 · Bản nháp</span>
+    <div class="bs-actions">
+      <div><button type="button" disabled>Hoàn tác</button><button type="button" disabled>Làm lại</button><button type="button" disabled>Xóa chọn</button><button type="button" data-bs-menu="tools" aria-expanded="false">Tiện ích ▾</button><button type="button" data-bs-menu="restore" aria-expanded="false">Khôi phục ▾</button><button type="button" disabled>Kiểm tra</button><button type="button" data-bs-menu="export" aria-expanded="false">Xuất ▾</button></div>
+      <div><button type="button" disabled>Di chuyển mặt bằng</button><button class="bs-primary" type="button" disabled>Áp dụng vào CAD</button></div>
+    </div>
+  </footer>
+  <section class="bs-node" aria-label="Chi tiết phóng to">
+    <div class="bs-node-head">
+      <h3 data-bs-title></h3>
+      <div class="bs-demo-control">
+        <label for="beam-slab-case">Tình huống xem thử</label>
+        <select id="beam-slab-case">
+          <option value="flush" selected>Giao T · hai dầm và sàn cùng cốt</option>
+          <option value="equal">Giao T · hai dầm cao hơn sàn</option>
+          <option value="lower">Giao T · dầm nhánh thấp hơn</option>
+          <option value="slab">Hai vùng sàn · chênh cốt</option>
+          <option value="opening">Ô chờ thang · dầm qua mép ô</option>
+        </select>
+      </div>
+    </div>
+    <canvas class="bs-detail" data-bs-detail role="img" aria-label="Vùng phóng to đường giao"></canvas>
+    <p class="bs-note" data-bs-note aria-live="polite"></p>
+  </section>
+  <div class="bs-legend" aria-label="Chú giải">
+    <span><i class="bs-swatch"></i>Nét thấy</span>
+    <span><i class="bs-swatch bs-dash"></i>Nét khuất</span>
+    <span><i class="bs-swatch bs-step"></i>Ranh chênh cốt</span>
+    <span><i class="bs-swatch bs-hole"></i>Biên ô chờ</span>
+  </div>
+  <div class="bs-popup" id="beam-slab-popup" hidden></div>
+  <dialog class="bs-type-dialog" id="beam-slab-type" aria-labelledby="beam-slab-type-title">
+    <header><h3 id="beam-slab-type-title">Chọn loại để vẽ</h3></header>
+    <div class="bs-type-body">
+      <label>Tìm loại theo tên / kích thước <input type="search" data-bs-type-search></label>
+      <select size="3" data-bs-type-list aria-label="Danh sách loại để vẽ"></select>
+      <canvas class="bs-type-diagram" data-bs-section role="img" aria-label="Hình mặt cắt cấu kiện"></canvas>
+      <p data-bs-type-summary aria-live="polite"></p>
+      <div data-bs-route>
+        <label>Đường nhập theo
+          <select data-bs-route-side><option value="0">Tim dầm</option><option value="-1">Mép trái</option><option value="1">Mép phải</option></select>
+        </label>
+        <canvas class="bs-route-diagram" data-bs-route-diagram role="img" aria-label="Hướng tuyến từ điểm đầu đến điểm cuối"></canvas>
+      </div>
+      <form class="bs-create-type" data-bs-create hidden>
+        <label>Tên loại <input name="name" required></label>
+        <label data-bs-new-width>B (mm) <input name="width" type="number" min="1" value="220"></label>
+        <label>H / Dày (mm) <input name="depth" type="number" min="1" required></label>
+        <button type="submit">Thêm loại</button>
+      </form>
+    </div>
+    <div class="bs-type-footer">
+      <button type="button" class="bs-primary" data-bs-start>Vẽ trên preview</button>
+      <button type="button" data-bs-cad>Chọn điểm CAD</button>
+      <button type="button" data-bs-create-button>Tạo loại mới</button>
+      <button type="button" data-bs-cancel>Hủy</button>
+    </div>
+  </dialog>
+  <template id="beam-slab-display">
+    <label><input type="checkbox" checked> Mã và tiết diện dầm</label>
+    <label><input type="checkbox" checked> Mã, cốt và chiều dày sàn</label>
+    <label><input type="checkbox" checked> Ký hiệu ô chờ / thông tầng</label>
+    <label><input type="checkbox" checked> Hatch sàn và ô chờ</label>
+    <label><input type="checkbox" checked> Tim dầm</label>
+    <label><input type="checkbox" checked> Nền</label>
+    <label><input type="checkbox" checked> Trục</label>
+    <label><input type="checkbox" checked> Dim trục</label>
+    <label class="bs-scale">Tỷ lệ thể hiện 1 : <input type="number" min="1" value="50"></label>
+    <label><input type="checkbox"> Xuất bảng thống kê vào CAD</label>
+  </template>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('beam-slab-demo');
+  const find = (name) => root.querySelector('[data-bs-' + name + ']');
+  const plan = find('plan');
+  const detail = find('detail');
+  const scenario = document.getElementById('beam-slab-case');
+  const colors = {
+    plot:'#0d1520', grid:'#172637', axis:'#775f49', context:'#4a6786', slab:'#142235',
+    post:'#324d6a', beam:'#94b9ff', beamFill:'#223a57', muted:'#a8b8cc',
+    text:'#e6edf7', hidden:'#f3cb83', step:'#9bd9b8', hole:'#c1a8f1'
+  };
+  const cases = {
+    flush: {
+      title:'Nút T · hai dầm và sàn cùng cốt', main:'+3.400 m', branch:'+3.400 m', crop:[230,115,226,123],
+      note:'Phần dầm nhô dưới sàn có đường bao nét khuất hình chữ T. Bỏ cạnh nội bộ giữa hai mép dầm nhánh.'
+    },
+    equal: {
+      title:'Nút T · hai dầm cùng cao hơn sàn', main:'+3.450 m', branch:'+3.450 m', crop:[230,115,226,123],
+      note:'Hai dầm liền mặt. Bỏ cạnh bịt giữa hai mép nhánh tại nút T, giữ đường bao ngoài.'
+    },
+    lower: {
+      title:'Nút T · nhánh nằm thấp hơn', main:'+3.450 m', branch:'+3.250 m', crop:[230,115,226,123],
+      note:'Dầm chính giữ nét thấy xuyên nút. Hai mép nhánh là nét khuất dưới sàn và chỉ đi vào vùng giao thực tế.'
+    },
+    slab: {
+      title:'Ranh chênh cốt · một dầm qua hai vùng', main:'+3.350 m', branch:'+3.450 m', crop:[285,121,236,124],
+      note:'Cùng một mép dầm dùng nét khuất dưới sàn +3.400 và nét thấy ở vùng +3.300. Ranh chênh cốt chỉ dừng tại phần bị dầm che.'
+    },
+    opening: {
+      title:'Ô chờ thang · đoạn dầm lộ trong lỗ mở', main:'+3.350 m', branch:'+3.450 m', crop:[341,139,236,125],
+      note:'Trong ô chờ, đoạn dầm lộ ra dùng nét thấy. Hai phía dưới sàn vẫn dùng nét khuất. Mép lỗ trùng mép trên của dầm chỉ vẽ một lần.'
+    }
+  };
+
+  function line(ctx, x1, y1, x2, y2, color, width = 1, dash = []) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function boxed(ctx, x, y, width, height, fill, stroke) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, width, height);
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, width, height);
+    }
+  }
+
+  function label(ctx, value, x, y, color = colors.text, align = 'center') {
+    ctx.font = '600 12px "Segoe UI", sans-serif';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(value, x, y);
+  }
+
+  function hatch(ctx, x, y, w, h, fill, ink) {
+    boxed(ctx, x, y, w, h, fill);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x,y,w,h);
+    ctx.clip();
+    for (let i = -h; i < w + h; i += 10) line(ctx, x+i, y+h, x+i+h, y, ink);
+    ctx.restore();
+  }
+
+  function drawGeometry(ctx, key, zoom) {
+    const columns = [88, 327, 566];
+    const rows = [66, 188, 310];
+    const solid = (a,b,c,d) => line(ctx,a,b,c,d,colors.beam,2);
+    const dashed = (a,b,c,d) => line(ctx,a,b,c,d,colors.hidden,1.8,[6,4]);
+    const isFlush = key === 'flush';
+
+    boxed(ctx,88,66,478,244,colors.slab);
+    if (key === 'slab') hatch(ctx,397,66,169,244,'#152b2c','#29453f');
+    if (key === 'opening') hatch(ctx,396,177,134,94,'#251f37','#473b62');
+
+    if (!zoom) {
+      columns.forEach((x,i) => {
+        line(ctx,x,39,x,331,colors.axis,1,[11,4,2,4]);
+        ctx.beginPath();
+        ctx.arc(x,25,11,0,Math.PI*2);
+        ctx.strokeStyle = colors.axis;
+        ctx.stroke();
+        label(ctx,String(i+1),x,25,colors.muted);
+      });
+      rows.forEach((y,i) => {
+        line(ctx,53,y,591,y,colors.axis,1,[11,4,2,4]);
+        ctx.beginPath();
+        ctx.arc(38,y,11,0,Math.PI*2);
+        ctx.strokeStyle = colors.axis;
+        ctx.stroke();
+        label(ctx,['A','B','C'][i],38,y,colors.muted);
+      });
+      ctx.strokeStyle = isFlush ? colors.beam : colors.context;
+      ctx.strokeRect(88,66,478,244);
+      if (isFlush) {
+        dashed(97,75,316,75);
+        dashed(338,75,557,75);
+        dashed(97,301,557,301);
+        for (const side of [97,557]) {
+          dashed(side,75,side,177);
+          dashed(side,199,side,301);
+        }
+      } else {
+        ctx.strokeRect(97,75,460,226);
+      }
+      columns.forEach(x => [66,310].forEach(y => boxed(ctx,x-9,y-9,18,18,colors.post,colors.context)));
+      [88,566].forEach(x => boxed(ctx,x-9,179,18,18,colors.post,colors.context));
+    }
+
+    if (isFlush || key === 'equal' || key === 'lower') {
+      if (!isFlush) boxed(ctx,97,177,460,22,colors.beamFill);
+      if (isFlush || key === 'equal') {
+        const edge = isFlush ? dashed : solid;
+        if (!isFlush) boxed(ctx,316,75,22,102,colors.beamFill);
+        edge(97,177,316,177);
+        edge(338,177,557,177);
+        edge(316,75,316,177);
+        edge(338,75,338,177);
+        edge(97,199,557,199);
+      } else {
+        dashed(316,75,316,189);
+        dashed(338,75,338,189);
+        solid(97,177,557,177);
+        solid(97,199,557,199);
+      }
+    }
+
+    if (key === 'slab') {
+      line(ctx,397,75,397,177,colors.step,1.8);
+      line(ctx,397,199,397,301,colors.step,1.8);
+      boxed(ctx,397,177,160,22,colors.beamFill);
+      for (const y of [177,199]) {
+        dashed(97,y,397,y);
+        solid(397,y,557,y);
+      }
+      boxed(ctx,316,75,22,102,colors.beamFill);
+      [316,338].forEach(x => solid(x,75,x,177));
+      solid(316,177,338,177);
+    }
+
+    if (key === 'opening') {
+      boxed(ctx,396,177,134,22,colors.beamFill);
+      for (const y of [177,199]) {
+        dashed(97,y,396,y);
+        solid(396,y,530,y);
+        dashed(530,y,557,y);
+      }
+      line(ctx,396,177,396,271,colors.hole,1.8);
+      line(ctx,530,177,530,271,colors.hole,1.8);
+      line(ctx,396,271,530,271,colors.hole,1.8);
+      boxed(ctx,316,75,22,102,colors.beamFill);
+      [316,338].forEach(x => solid(x,75,x,177));
+      solid(316,177,338,177);
+    }
+
+    if (zoom) {
+      if (isFlush || key === 'equal' || key === 'lower') {
+        label(ctx,'D1-07',327,140,colors.text);
+        label(ctx,'D1-03',268,216,colors.beam);
+      } else if (key === 'slab') {
+        label(ctx,'+3.400',367,151,colors.text);
+        label(ctx,'+3.300',447,151,colors.step);
+      } else {
+        label(ctx,'Ô CHỜ THANG',463,229,colors.hole);
+      }
+      return;
+    }
+    label(ctx,'D1-07',364,117,colors.beam);
+    label(ctx,'D1-03',184,160,colors.beam);
+    label(ctx,'S01 · +3.400',179,109,colors.muted);
+    label(ctx,'S02 · +3.400',179,251,colors.muted);
+    if (key === 'slab') label(ctx,'S03 · +3.300',479,238,colors.step);
+    if (key === 'opening') label(ctx,'Ô CHỜ THANG',463,234,colors.hole);
+    if (isFlush || key === 'equal' || key === 'lower') label(ctx,'S03 · +3.400',477,253,colors.muted);
+
+    const [x,y,w,h] = cases[key].crop;
+    ctx.strokeStyle = '#6585b4';
+    ctx.setLineDash([3,5]);
+    ctx.strokeRect(x,y,w,h);
+    ctx.setLineDash([]);
+  }
+
+  function paint(canvas, bounds, key, zoom) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(ratio,ratio);
+    boxed(ctx,0,0,width,height,colors.plot);
+    for (let x = 12; x < width; x += 20) line(ctx,x,0,x,height,colors.grid);
+    for (let y = 12; y < height; y += 20) line(ctx,0,y,width,y,colors.grid);
+    const [x,y,w,h] = bounds;
+    const scale = Math.min((width-8)/w,(height-8)/h);
+    const startX = (width-w*scale)/2;
+    const startY = (height-h*scale)/2;
+    ctx.save();
+    if (zoom) {
+      ctx.beginPath();
+      ctx.rect(startX,startY,w*scale,h*scale);
+      ctx.clip();
+    }
+    ctx.translate(startX,startY);
+    ctx.scale(scale,scale);
+    ctx.translate(-x,-y);
+    drawGeometry(ctx,key,zoom);
+    ctx.restore();
+  }
+
+  function render() {
+    const key = scenario.value;
+    const current = cases[key];
+    find('main').textContent = current.main;
+    find('branch').textContent = current.branch;
+    find('row-main').textContent = current.main;
+    find('row-branch').textContent = current.branch;
+    find('title').textContent = current.title;
+    find('note').textContent = current.note;
+    detail.setAttribute('aria-label', current.title + '. ' + find('note').textContent);
+    paint(plan,[19,8,591,327],key,false);
+    paint(detail,current.crop,key,true);
+  }
+
+  const tabs = root.querySelectorAll('[data-bs-panel]');
+  for (const button of tabs) {
+    button.addEventListener('click', () => {
+      for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab === button));
+      for (const panel of root.querySelectorAll('[data-bs-content]')) {
+        panel.hidden = panel.dataset.bsContent !== button.dataset.bsPanel;
+      }
+    });
+  }
+  scenario.addEventListener('change',render);
+  const dropdowns = {
+    plans:['Mở mặt bằng','Lưu cập nhật','Lưu bản mới','Đổi tên','Xóa'],
+    sources:['Chọn lưới trục','Quét nhận trục','Cập nhật trục'],
+    background:['Chọn nền','Bỏ nền'],
+    slab:['Vẽ ô / biên sàn','Lấy biên kín CAD','Vẽ ô chờ','Lấy biên ô chờ CAD','Đặt ô đang chọn thành ô chờ'],
+    group:['Gộp cấu kiện','Tách tại điểm chọn','Tách theo trục tại đoạn chọn','Bỏ gộp'],
+    view:['Vừa khung','Đến cấu kiện chọn'],
+    tools:['Đánh số lại','Đặt vị trí nhãn','Thêm nhãn lặp','Xóa nhãn lặp tại điểm'],
+    restore:['Khôi phục hình','Nhãn về mặc định'],
+    export:['Xuất bảng CSV']
+  };
+  const popup = document.getElementById('beam-slab-popup');
+  const displayControls = document.getElementById('beam-slab-display').content.cloneNode(true);
+  const displayPanel = document.createElement('div');
+  displayPanel.append(displayControls);
+  let trigger = null;
+
+  function closePopup(restoreFocus = false) {
+    if (!trigger) return;
+    trigger.setAttribute('aria-expanded','false');
+    if (restoreFocus) trigger.focus();
+    trigger = null;
+    popup.hidden = true;
+  }
+
+  function positionPopup() {
+    if (!trigger) return;
+    const area = root.getBoundingClientRect();
+    const button = trigger.getBoundingClientRect();
+    const left = Math.max(3, Math.min(button.left - area.left, area.width - popup.offsetWidth - 5));
+    const below = button.bottom - area.top + 2;
+    const top = below + popup.offsetHeight <= area.height - 3
+      ? below : Math.max(3, button.top - area.top - popup.offsetHeight - 2);
+    popup.style.left = left + 'px';
+    popup.style.top = top + 'px';
+  }
+
+  for (const button of root.querySelectorAll('[data-bs-menu]')) {
+    button.setAttribute('aria-controls', popup.id);
+    button.addEventListener('click', () => {
+      if (trigger === button) { closePopup(true); return; }
+      closePopup();
+      trigger = button;
+      button.setAttribute('aria-expanded','true');
+      const key = button.dataset.bsMenu;
+      popup.classList.toggle('bs-display',key === 'display');
+      popup.replaceChildren();
+      if (key === 'display') popup.append(displayPanel);
+      else for (const text of dropdowns[key]) {
+        const entry = document.createElement('button');
+        entry.type = 'button';
+        entry.textContent = text;
+        entry.addEventListener('click', () => {
+          closePopup(true);
+          if (key === 'slab' && text === dropdowns.slab[0]) openTypeDialog('slab');
+        });
+        popup.append(entry);
+      }
+      popup.hidden = false;
+      positionPopup();
+      popup.querySelector('button,input')?.focus({preventScroll:true});
+    });
+  }
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && trigger) { closePopup(true); e.preventDefault(); }
+  });
+  document.addEventListener('pointerdown', e => {
+    if (trigger && !popup.contains(e.target) && !e.target.closest('[data-bs-menu]')) closePopup();
+  });
+  const typeDialog = document.getElementById('beam-slab-type');
+  const types = {
+    beam:[{name:'Dầm chính',b:220,h:500},{name:'Dầm nhánh',b:220,h:350},{name:'Dầm biên',b:250,h:450}],
+    slab:[{name:'Theo chiều dày mặc định',h:120},{name:'Sàn dày 150',h:150}]
+  };
+  const recent = {beam:null,slab:null};
+  let drawingMode = 'beam';
+  const typeSearch = find('type-search');
+  const typeList = find('type-list');
+  const routeSide = find('route-side');
+  const addType = find('create');
+
+  function prepareSketch(canvas) {
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(ratio,ratio);
+    boxed(ctx,0,0,width,height,colors.plot);
+    return {ctx,width,height};
+  }
+
+  function drawTypeSection() {
+    if (!typeDialog.open) return;
+    const selected = typeList.selectedOptions[0];
+    find('start').disabled = find('cad').disabled = !selected;
+    const selectedType = selected ? types[drawingMode][Number(selected.value)] : null;
+    const {ctx,width,height} = prepareSketch(find('section'));
+    if (!selectedType) { find('type-summary').textContent = 'Không có loại phù hợp.'; return; }
+    const w = drawingMode === 'slab' ? 145 : Math.min(110, 80 * selectedType.b / selectedType.h);
+    const h = drawingMode === 'slab' ? Math.min(45,selectedType.h / 6) : 63;
+    boxed(ctx,(width-w)/2,(height-h)/2,w,h,colors.beamFill,colors.beam);
+    find('type-summary').textContent = drawingMode === 'slab'
+      ? selectedType.name + ' · Dày ' + selectedType.h + ' mm'
+      : selectedType.name + ' · B × H = ' + selectedType.b + ' × ' + selectedType.h + ' mm';
+    if (drawingMode === 'slab') return;
+    const route = prepareSketch(find('route-diagram'));
+    const left = 18, right = route.width - 20, center = route.height / 2;
+    boxed(route.ctx,left,center-11,right-left,22,colors.beamFill,colors.beam);
+    const y = center + Number(routeSide.value) * 11;
+    line(route.ctx,left,y,right,y,colors.hidden,1.5,[5,3]);
+    line(route.ctx,right-7,y-5,right,y,colors.hidden,1.5);
+    line(route.ctx,right-7,y+5,right,y,colors.hidden,1.5);
+    route.ctx.beginPath();
+    route.ctx.arc(left,y,3,0,Math.PI*2);
+    route.ctx.fillStyle = colors.hidden;
+    route.ctx.fill();
+  }
+
+  function listTypes(selected = typeList.value) {
+    const normalize = string => string.toLowerCase().replace(/[×x]/g,' ').replace(/\s+/g,' ').trim();
+    const query = normalize(typeSearch.value);
+    typeList.replaceChildren();
+    types[drawingMode].forEach((type,i) => {
+      const section = type.b ? type.b + ' × ' + type.h : type.h;
+      if (!normalize(type.name + ' ' + section).includes(query)) return;
+      typeList.append(new Option(type.name + ' · ' + section + ' mm',String(i)));
+    });
+    if ([...typeList.options].some(o => o.value === selected)) typeList.value = selected;
+    else if (typeList.length) typeList.selectedIndex = 0;
+    drawTypeSection();
+  }
+
+  function openTypeDialog(mode) {
+    closePopup();
+    drawingMode = mode === 'slab' ? 'slab' : 'beam';
+    document.getElementById('beam-slab-type-title').textContent = 'Chọn loại để vẽ · ' + (drawingMode === 'slab' ? 'Sàn' : 'Dầm');
+    typeSearch.value = '';
+    find('route').hidden = drawingMode === 'slab';
+    find('start').textContent = mode === 'import' ? 'Chọn tuyến trong CAD' : 'Vẽ trên preview';
+    find('cad').hidden = mode === 'import';
+    addType.hidden = true;
+    typeDialog.showModal();
+    listTypes(recent[drawingMode]);
+    typeSearch.focus();
+  }
+
+  for (const button of root.querySelectorAll('[data-bs-type]'))
+    button.addEventListener('click', () => openTypeDialog(button.dataset.bsType));
+  typeSearch.addEventListener('input', () => listTypes());
+  typeList.addEventListener('change',drawTypeSection);
+  routeSide.addEventListener('change',drawTypeSection);
+  find('cancel').addEventListener('click', () => typeDialog.close());
+  for (const action of [find('start'),find('cad')])
+    action.addEventListener('click', () => { recent[drawingMode] = typeList.value; typeDialog.close(); });
+  find('create-button').addEventListener('click', () => {
+    addType.hidden = !addType.hidden;
+    if (!addType.hidden) {
+      addType.reset();
+      find('new-width').hidden = drawingMode === 'slab';
+      addType.elements.depth.value = drawingMode === 'slab' ? '120' : '450';
+      addType.elements.name.focus();
+    }
+  });
+  addType.addEventListener('submit', e => {
+    e.preventDefault();
+    const set = types[drawingMode];
+    const type = {name:addType.elements.name.value.trim(),h:Number(addType.elements.depth.value)};
+    if (!type.name) return;
+    if (drawingMode === 'beam') type.b = Number(addType.elements.width.value);
+    set.push(type);
+    addType.hidden = true;
+    typeSearch.value = '';
+    listTypes(String(set.length - 1));
+  });
+  new ResizeObserver(drawTypeSection).observe(typeDialog);
+  new ResizeObserver(positionPopup).observe(root);
+  new ResizeObserver(render).observe(plan);
+  new ResizeObserver(render).observe(detail);
+  render();
+})();
+</script>

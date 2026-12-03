@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType>
+    <AutoCadDir Condition="'$(AutoCadDir)'==''">$(ProgramFiles)/Autodesk/AutoCAD 2021</AutoCadDir>
+    <ManagerRepo Condition="'$(ManagerRepo)'==''">$(MSBuildProjectDirectory)/../../../AI-CAD-MCP</ManagerRepo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/BeamSlab.csproj" />
+    <Reference Include="CAD.Contracts" HintPath="$(ManagerRepo)/src/CAD.Contracts/bin/Release/netstandard2.0/CAD.Contracts.dll" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(ManagerRepo)/src/CAD.Bridge.AutoCAD/bin/Release/net48/Newtonsoft.Json.dll" />
+    <Reference Include="Rainmaker.Library.Reader" HintPath="$(ManagerRepo)/src/Library.Reader/bin/Release/netstandard2.0/Rainmaker.Library.Reader.dll" />
+    <Reference Include="acmgd" HintPath="$(AutoCadDir)/acmgd.dll" Private="false" />
+    <Reference Include="acdbmgd" HintPath="$(AutoCadDir)/acdbmgd.dll" Private="false" />
+    <Reference Include="accoremgd" HintPath="$(AutoCadDir)/accoremgd.dll" Private="false" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="System.Xaml" />
+  </ItemGroup>
+</Project>

@@ -9,7 +9,7 @@ using Autodesk.AutoCAD.Geometry;
 using StructuralDetails.Protocol;
 namespace StructuralDetails.Native
 {
-    internal static class CadEngine
+    internal static partial class CadEngine
     {
         internal static Entity Resolve(Database db,Transaction tx,string handle){if(string.IsNullOrEmpty(handle))return null;if(!long.TryParse(handle,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out long h)||!db.TryGetObjectId(new Handle(h),out ObjectId id)||id.IsErased)return null;return tx.GetObject(id,OpenMode.ForRead) as Entity;}
         internal static IEnumerable<DBObject> Objects(Entity e,Transaction tx){yield return e;if(e is BlockReference b)foreach(ObjectId id in b.AttributeCollection)yield return tx.GetObject(id,OpenMode.ForRead);}
@@ -56,8 +56,10 @@ namespace StructuralDetails.Native
             }
         }
         static void CheckSupported(Entity e){if(!(e is Line||e is Polyline||e is Circle||e is Arc||e is DBText||e is MText||e is BlockReference||e is RotatedDimension||e is AlignedDimension||e is Leader||e is Hatch||e is AttributeDefinition||e is Solid))throw new InvalidOperationException("Chưa hỗ trợ đối tượng trong mẫu: "+e.GetType().Name);}
+        static partial void TryGenerateBeam(Job job,string output,ref bool handled);
         internal static void Generate(Job job,string output)
         {
+            bool handled=false;TryGenerateBeam(job,output,ref handled);if(handled)return;
             job.Template.Validate();if(Store.HashFile(job.Asset)!=job.AssetHash)throw new InvalidOperationException("DWG mẫu sai hash.");var t=job.Template;var values=new Dictionary<string,double>(t.Source);foreach(var pair in job.Values)values[pair.Key]=pair.Value;
             if(values.Values.Any(n=>double.IsNaN(n)||double.IsInfinity(n))||values["DK"]<=0||values["A"]<=0||values["S"]!=t.Source["S"])throw new InvalidOperationException("Thông số xuất không hợp lệ; tỷ lệ giữ theo mẫu.");
             if(new[]{"strip","beam","stair"}.Contains(t.Category)){
