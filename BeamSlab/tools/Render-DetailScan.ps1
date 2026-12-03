@@ -12,7 +12,7 @@ public static class BeamPlot {
  g.Clear(Color.FromArgb(16,23,32));g.SmoothingMode=SmoothingMode.AntiAlias;
  foreach(Dictionary<string,object> shape in shapes){if((string)shape["Type"]=="Curve"){
  var points=new List<PointF>();foreach(object[] p in (object[])shape["Points"]){double x=Convert.ToDouble(p[0]),y=Convert.ToDouble(p[1]);points.Add(new PointF((float)(20+(x-x0)*scale),(float)(20+(y1-y)*scale)));}if(points.Count>1)g.DrawLines(pen,points.ToArray());
- }else{var p=(object[])shape["Position"];double x=Convert.ToDouble(p[0]),y=Convert.ToDouble(p[1]);float h=(float)Math.Max(7,Math.Min(45,Convert.ToDouble(shape["Height"])*scale));using(var font=new Font("Arial",h,FontStyle.Regular,GraphicsUnit.Pixel)){g.DrawString(((string)shape["Text"]).Replace("%%C","Ø").Replace("%%c","Ø"),font,brush,(float)(20+(x-x0)*scale),(float)(20+(y1-y)*scale)-h);}}}
+ }else{var p=(object[])shape["Position"];double x=Convert.ToDouble(p[0]),y=Convert.ToDouble(p[1]);float h=(float)Math.Max(7,Math.Min(45,Convert.ToDouble(shape["Height"])*scale));using(var font=new Font("Arial",h,FontStyle.Regular,GraphicsUnit.Pixel)){g.DrawString(((string)shape["Text"]).Replace("%%C",((char)216).ToString()).Replace("%%c",((char)216).ToString()),font,brush,(float)(20+(x-x0)*scale),(float)(20+(y1-y)*scale)-h);}}}
  bitmap.Save(output,System.Drawing.Imaging.ImageFormat.Png);}
  }
 }

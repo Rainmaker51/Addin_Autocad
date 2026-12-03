@@ -22,6 +22,11 @@ namespace BeamSlab
      db.ReadDwgFile(source,FileOpenMode.OpenForReadAndAllShare,true,null);
      using(var tx=db.TransactionManager.StartOpenCloseTransaction())
      {
+      if(Environment.GetEnvironmentVariable("BEAMSLAB_DIAG_MODE")=="beam-assembly")
+      {
+       var model=StructuralDetails.Native.CadEngine.RegisterBeamAssembly(source,Path.Combine(root,"registered"));
+       File.WriteAllText(Path.Combine(root,"registered.json"),StructuralDetails.Protocol.Json.Write(new[]{new StructuralDetails.Protocol.MaintenanceUpdate{Template=model.Item1,Asset=model.Item2,AssetHash=StructuralDetails.Protocol.Store.HashFile(model.Item2)}}));
+      }
       if(Environment.GetEnvironmentVariable("BEAMSLAB_DIAG_MODE")=="beam-register")
       {
        var models=StructuralDetails.Native.CadEngine.RegisterBeamModels(source,Path.Combine(root,"registered"));

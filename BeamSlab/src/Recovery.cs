@@ -83,7 +83,7 @@ namespace BeamSlab
                 matched.Add(new Trace{A=a.A+u*ranges[0].Start,B=a.A+u*end});matchedNames.Add(names[i]);
             }
             FoundationStrip.AxisGridRecognition.Read(matched.Select(a=>new FoundationStrip.AxisSegment(a.A.X,a.A.Y,a.B.X,a.B.Y)));
-            foreach(var old in plan.AxisSources.Where(h=>!plan.BackgroundSources.Contains(h)))plan.SourceSignatures.Remove(old);
+            foreach(var old in plan.AxisSources.Where(h=>!plan.BackgroundSources.Contains(h)&&!plan.ColumnSources.Contains(h)))plan.SourceSignatures.Remove(old);
             plan.AxisSources=handles.Distinct().ToList();
             foreach(var handle in plan.AxisSources)plan.SourceSignatures[handle]=SourceSignature((Entity)tx.GetObject(Resolve(db,handle),OpenMode.ForRead),tx);
             plan.Axes=matched;plan.AxisNames=matchedNames;plan.AxisLayers.Clear();
@@ -118,11 +118,11 @@ namespace BeamSlab
         {
             if(plan.ManagedGridId!=null && Hash(ManagedRaw(db,tx,plan.ManagedGridId))!=plan.ManagedGridSignature)
                 throw new InvalidOperationException("Lưới Axis đã đổi. Cập nhật trục trước khi áp dụng.");
-            foreach(var source in plan.SourceSignatures.Where(x=>plan.AxisSources.Contains(x.Key)))
+            foreach(var source in plan.SourceSignatures.Where(x=>plan.AxisSources.Contains(x.Key)||plan.ColumnSources.Contains(x.Key)))
             {
                 var id=Resolve(db,source.Key);
                 if(id.IsNull || !(tx.GetObject(id,OpenMode.ForRead) is Entity entity) || SourceSignature(entity,tx)!=source.Value)
-                    throw new InvalidOperationException("Trục / nền CAD đã đổi (#"+source.Key+"). Cập nhật trục hoặc chọn lại nền trước khi áp dụng.");
+                    throw new InvalidOperationException("Nguồn trục/cột đã đổi (#"+source.Key+"). Cập nhật trục hoặc cột trước khi áp dụng/xuất chi tiết.");
             }
         }
 
@@ -146,6 +146,7 @@ namespace BeamSlab
             var block=(BlockReference)tx.GetObject(id,OpenMode.ForRead);
             plan.OutputSignature=Signature(block,tx);
             plan.GeometrySignature=Signature(block,tx,true);
+            if(plan.CoreEntityHandles.Count>0)plan.CriticalSignature=Critical(block,tx,plan);
         }
 
         internal static void Reconnect(Database db,Transaction tx,Plan plan,ObjectId selected)
@@ -176,7 +177,10 @@ namespace BeamSlab
             bool backgroundMoved=plan.BackgroundSources.Count>0 && plan.BackgroundSources.All(movedSources.Contains);
             if(plan.BackgroundSources.Any(movedSources.Contains) && !backgroundMoved)
                 throw new InvalidOperationException("Nền nguồn chỉ di chuyển một phần. Chọn lại nền trước khi kết nối.");
-            if(!backgroundMoved)foreach(var t in plan.Background){t.A-=delta;t.B-=delta;}
+            if(!backgroundMoved){foreach(var t in plan.Background){t.A-=delta;t.B-=delta;}foreach(var t in plan.WallLines.Concat(plan.WallReviewLines)){t.A-=delta;t.B-=delta;}}
+            bool columnsMoved=plan.ColumnSources.Count>0&&plan.ColumnSources.All(movedSources.Contains);
+            if(plan.ColumnSources.Any(movedSources.Contains)&&!columnsMoved)throw new InvalidOperationException("Nguồn cột chỉ di chuyển một phần; cập nhật lại cột.");
+            if(!columnsMoved)foreach(var t in plan.Columns.SelectMany(c=>c)){t.A-=delta;t.B-=delta;}
             if(axisMoved.Any(x=>x)){plan.ManagedGridId=null;plan.ManagedGridSignature=null;}
             // Keep source coordinates relative to the original CAD source origin.
             plan.Placement=position;plan.Origin=position;
@@ -252,7 +256,7 @@ namespace BeamSlab
             {
                 foreach(var g in plan.Beams.Where(b=>plan.ShowBeamLabels).GroupBy(b=>b.Group))
                 {
-                    var p=g.First().Route.At(.5)+new Vector(0,150);
+                    var p=BeamClassification.LabelPoint(plan,g.Key);
                     Reset(g.Key,plan.BeamCaption(g.Key),p);
                     foreach(var extra in plan.ExtraLabels.Where(x=>x.Owner==g.Key))Reset(extra.Id,plan.BeamCaption(g.Key),p);
                 }

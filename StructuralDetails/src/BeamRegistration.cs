@@ -25,7 +25,8 @@ namespace StructuralDetails.Native
       var props=core.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>().GroupBy(p=>p.PropertyName).ToDictionary(g=>g.Key,g=>g.First().Value);
       if(!props.ContainsKey("CAO DAM")||!props.ContainsKey("RONG DAM"))continue;
       double scale=4,B=Convert.ToDouble(props["RONG DAM"])/scale,H=Convert.ToDouble(props["CAO DAM"])/scale;
-      var key=B.ToString("0.###",CultureInfo.InvariantCulture)+"x"+H.ToString("0.###",CultureInfo.InvariantCulture);if(seen.Contains(key))continue;
+      if(Math.Abs(B-220)>.01)continue;
+      var key=B.ToString("0.###",CultureInfo.InvariantCulture)+"x"+H.ToString("0.###",CultureInfo.InvariantCulture);if(seen.Contains(B.ToString("R",CultureInfo.InvariantCulture)))continue;
       var title=titles.Where(b=>core.Position.X-b.Position.X>=-500 && core.Position.X-b.Position.X<5000 && core.Position.Y-b.Position.Y>0 && core.Position.Y-b.Position.Y<5000).OrderBy(b=>core.Position.DistanceTo(b.Position)).FirstOrDefault();
       if(title==null)continue;
       var selected=entities.Where(e=>!(e is DBPoint)&&!(e is Wipeout)).Where(e=>
@@ -52,15 +53,12 @@ namespace StructuralDetails.Native
        if(Math.Abs(bar.Position.Y-(core.Position.Y-25*scale))<2)t.Recipe.TopBars.Add(bar.Handle.ToString());
        if(Math.Abs(bar.Position.Y-(core.Position.Y-(H-25)*scale))<2)t.Recipe.BottomBars.Add(bar.Handle.ToString());
       }
-      string file=Path.Combine(directory,"MC-"+key+".dwg");var captured=Capture(db,selected,t,file);captured.Recipe.GeometryRevision=4;
+      string file=Path.Combine(directory,"MC-"+key+".dwg");var captured=Capture(db,selected,t,file);captured.Recipe.GeometryRevision=6;
       var values=new Dictionary<string,double>(captured.Source);values["LEVEL"]=3900;
       var input=new BeamDetailInput{LeftLevel=3900,RightLevel=3600,SectionForm=6,Spans={new BeamSpan{Length=4500,B=B,H=H,Level=3900}}};
       string test=Path.Combine(directory,"test-"+key+".dwg");Generate(new Job{Template=captured,Asset=file,AssetHash=Store.HashFile(file),Values=values,Code="THU-"+key,Beam=input},test);
       result.Add(Tuple.Create(captured,file));
-      var longitudinal=Protocol.Json.Copy(captured);longitudinal.Id=Guid.NewGuid().ToString("N");longitudinal.Family="beam-slab-line";longitudinal.Name="Chi tiết dọc dầm "+key;longitudinal.Recipe.Kind="beam-line";
-      input.Longitudinal=true;input.Spans.Add(new BeamSpan{Length=2700,B=B,H=H,Level=3900});
-      Generate(new Job{Template=longitudinal,Asset=file,AssetHash=Store.HashFile(file),Values=values,Code="THU-DOC-"+key,Beam=input},Path.Combine(directory,"test-doc-"+key+".dwg"));
-      result.Add(Tuple.Create(longitudinal,file));seen.Add(key);
+      seen.Add(B.ToString("R",CultureInfo.InvariantCulture));
      }
     }
    }

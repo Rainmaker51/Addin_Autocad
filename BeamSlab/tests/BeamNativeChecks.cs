@@ -13,8 +13,8 @@ namespace BeamSlab
  {
   internal static void Run(string root)
   {
-   Tests.Check(new BeamSpan{Length=4500}.Reinforcement==1200,"Quarter span rounds up to 100");
-   Tests.Check(new BeamSpan{Length=3000}.Reinforcement==800&&!new BeamSpan{Length=3000}.Through,"Exactly 3000 uses quarter rule");
+   Tests.Check(new BeamSpan{Length=4500}.Reinforcement==1100,"Clear quarter span rounds up to 100");
+   Tests.Check(new BeamSpan{Length=3000}.Reinforcement==700&&!new BeamSpan{Length=3000}.Through,"Exactly 3000 uses clear quarter rule");
    Tests.Check(new BeamSpan{Length=4000.00000001}.Reinforcement==1000,"Quarter rounding tolerates CAD floating point noise");
    Tests.Check(new BeamSpan{Length=2999}.Through,"Short span uses through reinforcement and dense ties");
    var p=new Plan{Top=3900};p.Axes.Add(new Trace{A=new Point(0,0),B=new Point(5000,0)});
@@ -59,8 +59,8 @@ namespace BeamSlab
     using(var tx=db.TransactionManager.StartOpenCloseTransaction())
     {
      var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);
-     Tests.Check(model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<RotatedDimension>().Any(d=>Math.Abs(d.Measurement-1200)<.1),"Longitudinal support tie zone is rounded quarter from support axis");
-     Tests.Check(model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<RotatedDimension>().Any(d=>Math.Abs(d.Measurement-2700)<.1),"Short span tie zone covers entire span");
+     Tests.Check(model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<RotatedDimension>().Any(d=>Math.Abs(d.Measurement-1100)<.1),"Longitudinal support tie zone uses rounded clear quarter from support face");
+     Tests.Check(model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<RotatedDimension>().Any(d=>Math.Abs(d.Measurement-2480)<.1),"Short span tie zone covers entire clear span");
      DetailScan.Read(db,tx,root);
     }
    }

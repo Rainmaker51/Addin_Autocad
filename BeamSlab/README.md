@@ -1,4 +1,10 @@
-# BeamSlab 0.6.0 — Dầm sàn kết cấu
+# BeamSlab 0.10.0 — Dầm sàn kết cấu
+
+[Điều chỉnh 0.10.0](docs/RELEASE-0.10.0.md): tách tuyến độc lập, mã tầng, nhãn 200, CHITIET, khung không scale/không chặn quá khổ, ô chờ theo mẫu và màu cao độ preview. Giữ StructuralDetails 0.7.0.
+
+[Thay đổi và cách dùng 0.9.0](docs/RELEASE-0.9.0.md). Dùng cùng StructuralDetails 0.7.0: danh sách tầng trong DWG, phân loại dầm, gối lệch tim, tag ATT và bố cục khung chi tiết.
+
+0.7.0: [Triển khai bằng cụm CAD mẫu](docs/RELEASE-0.7.0.md), dùng cùng StructuralDetails 0.5.0. Dầm chính b220 nhiều nhịp/công xôn; dầm phụ giữ block động gốc.
 
 [Tổng hợp điều chỉnh bản 0.6.0](docs/RELEASE-0.6.0.md).
 
@@ -17,7 +23,7 @@
 - Đã có Palette riêng, thao tác quét trục, bố trí dầm và sàn, lưu tầng riêng, chỉnh dầm/ô, nét thấy/nét khuất, nhãn lặp, chọn tài nguyên qua Reader V1, xuất bảng CSV và ghi đầu ra thuộc mặt bằng.
 - Cung dầm CAD giữ hình học giải tích khi ghi các mép dầm. Phần dò khoang dùng biên xấp xỉ với dung sai hình học. Cần nghiệm thu thêm lưới trục có phạm vi lõm hoặc trục cục bộ phức tạp, các trường hợp biên cong tiếp xúc hẹp và tổ hợp giao nhiều cao độ.
 - Hình học được cập nhật trong block gốc. Nhãn và bảng liên kết riêng trong Model, giữ vị trí trình bày khi áp dụng lại. Menu Khôi phục có kết nối lại, đổi điểm chèn, nhãn/bảng về mặc định, dựng lại hình và xóa để làm lại.
-- Có xuất chi tiết dầm qua kho StructuralDetails; chưa có xuất block ATT theo mẫu trình bày và xuất XLSX. Cần đối chiếu bản ứng viên với tiêu chí trong đặc tả khi nghiệm thu thao tác GUI qua Manager.
+- Có xuất chi tiết dầm qua kho StructuralDetails; có xuất block ATT theo mẫu trình bày; chưa có xuất XLSX. Cần đối chiếu bản ứng viên với tiêu chí trong đặc tả khi nghiệm thu thao tác GUI qua Manager.
 
 ## Build và kiểm tra
 

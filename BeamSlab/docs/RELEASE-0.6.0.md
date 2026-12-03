@@ -1,24 +1,15 @@
-# BeamSlab 0.6.0
+# BeamSlab 0.6.0 — build sửa nhận gối và tuyến tường
 
-## Mặt bằng
+Giữ số phiên bản 0.6.0 theo yêu cầu người dùng, phân biệt bằng fingerprint build. Cập nhật đồng bộ BeamSlab và StructuralDetails từ hai gói mới trong _Development; không ghi đè gói đã niêm phong.
 
-- Dầm lệch cốt chung có màu tô nâu nhẹ, trạng thái cảnh báo và số lượng trong dòng thông báo. Lệnh áp cốt chung chỉ tác động dầm được chọn.
-- Cột Chính/Phụ sửa trực tiếp trong bảng, lưu override theo tuyến, giữ khi bố trí lại. Mặc định dầm chạy dọc trục là chính, dầm còn lại là phụ. CSV có cùng cột; không có DK ở bảng mặt bằng.
-- Đánh số theo lệnh riêng: chính X trên xuống, chính Y trái sang, phụ B giảm rồi H giảm, theo hàng trên xuống/trái sang. Không tự đổi mã khi chỉnh hình.
-- Bấm grip giữa, chọn hướng rồi nhập mm để di chuyển toàn tuyến, giữ kích thước và chiều dài. Kéo trực tiếp vẫn được giữ. Bắt trung điểm và vuông góc có chỉ báo; vuông góc tính theo điểm đầu thao tác.
+Nguồn CAD → Chọn layer cột: chọn nét cột, block cột hoặc nền chứa cột rồi chọn layer nét bao. Add-in nhận các tiết diện khép kín, giữ hình thực tế kể cả block xoay và cột tròn. Preview thể hiện nét bao cột màu xanh. Cập nhật cột sau khi nguồn thay đổi. Bề rộng gối đo theo giao cắt của tuyến dầm với tiết diện cột, không dùng mặc định 220 cho mọi cột. Đầu dầm trục tự động lấy mép cột thực tế khi có dữ liệu.
 
-## Chi tiết qua StructuralDetails
+Xuất chi tiết không lấy giao trục hoặc dầm phụ giao vào làm gối cột. Trường hợp D06 có ba cột nhận đúng hai nhịp. Chọn dầm → Chọn dầm đỡ cho tuyến này để khai báo liên kết cần xác định rõ. Gối dầm đỡ không có nét cột hoặc vùng L/4. Chỉ gối cột tạo gia cường/đai L thông thủy/4, làm tròn lên 100; nhịp B dùng a150. Không đủ gối thực tế thì báo chọn nguồn cột/khai báo dầm đỡ, không tự tạo cột.
 
-- Xuất → Xuất chi tiết dầm / Cập nhật chi tiết dầm. Phải lưu mặt bằng trước khi xuất. Bảng theo mã, Chính/Phụ, cách xuất, hình mặt cắt nhỏ 60×30 trên nền trong suốt, B/H/L/cốt/DK chung, bước đai gối/giữa, gối mặc định 220 và độ vươn tai.
-- Mẫu lấy từ kho riêng theo LibraryId/TemplateId/revision/hash. Hai họ thuộc category beam-slab, tách khỏi dầm móng để FoundationStrip cũ không tự chọn nhầm.
-- Phụ xuất một mặt cắt đại diện theo chiều dài chiếm ưu thế, cho chọn dạng khác và đảo trái/phải. Tai lấy cốt/chiều dày sàn thực; chiều dày không ghi dim. Bề rộng tai là quy cách trình bày và cho sửa. Nếu B/H/cốt thay đổi dọc tuyến phải xác nhận dùng một mặt cắt.
-- Chính mặc định chi tiết dọc. Nhận các nhịp/gối từ trục và dầm đỡ; cho sửa bảng nhịp/gối. Chưa có kích thước gối thì 220. L toàn dầm tính mép ngoài–mép ngoài. Nhịp là tim–tim. Gia cường tính ceil((L/4)/100)×100, đo từ tim gối. Nhịp dưới 3000 dùng gia cường suốt. Hợp các đoạn gia cường cùng DK/lớp/cốt liên tục qua gối. Vùng đai tăng cường dùng cùng phạm vi; bước đai cho sửa.
-- Khung chi tiết có chiều đứng dầm theo từng nhịp, ký hiệu gối/trục, kích thước từng nhịp/tổng, thép liên tục và gia cường, vùng đai, mặt cắt nhịp/gối. Chiều cao, phần neo đầu và lớp bảo vệ đi theo mẫu.
-- Worker Core Console chạy nền, có dừng xuất. Chỉ chèn sau khi toàn bộ batch hoàn tất; hủy không chèn một phần. Chèn/cập nhật theo ID mặt bằng+tuyến và giữ vị trí block. Định nghĩa được chuẩn hóa gốc để đổi mẫu không làm chi tiết nhảy vị trí.
-- Giữ các FIELD nội bộ của cụm nguồn; các thanh/đai mới có FIELD tới hình học/kích thước và ATT tên, số lượng, DK. Kiểm tra Evaluate và giữ trường sau lưu/mở/chèn; không làm phẳng thành chữ.
+Dầm theo tường được tạo thành tuyến liên tục qua cửa và qua giao dầm giữa tuyến. Ghép các đoạn hai mép tường theo phần chồng lấn; giải quan hệ tuyến đứng/ngang, gồm dầm tường kê lên dầm tường. Kiểm tra tương ứng đường đỏ: D09 C–A; D08 C–dầm ngang dưới; dầm ngang giữa nối hai tuyến đứng; dầm ngang dưới tới dầm trục bên phải. Tuyến thiếu đỡ hoặc tạo quan hệ đỡ vòng được đánh dấu để kiểm tra. Tường cong/một nét và các hình học không xác định được vẫn cần chỉnh tuyến trên preview.
 
-## Phạm vi thực tế
+Sửa ngắt thép: mỗi đầu thanh gia cường không móc có đúng một nét ngắt đúng hướng; không phụ thuộc dùng mẫu móc trái/phải nào. Dịch dim H đầu phải thêm 100 mm, giữ nguyên điểm đo và khoảng cách từ mép dầm của mẫu.
 
-Đường bao tai được dựng từ thông số khi xuất/cập nhật; block động gốc vẫn được giữ làm driver. Kéo grip thủ công trong CAD không tự chạy lại toàn bộ bộ dựng tai/thép: dùng tham số xuất/cập nhật để đồng bộ cụm. Chi tiết dọc dầm cong chưa có mẫu chuyên dụng; bảng báo để chuyển sang mặt cắt. Các quy tắc neo/bố trí đang dùng cấu tạo mẫu được cung cấp, không thực hiện thiết kế chịu lực.
+Trùng tên block/thông số CAD khác mẫu vẫn được chặn để bảo vệ bản vẽ. Khi gặp, có lựa chọn lưu các DWG chi tiết đã tạo vào thư mục riêng, giữ nguyên block và FIELD của mẫu, không đổi tên hay ghi đè tài nguyên bản vẽ.
 
-Ảnh WPF và dữ liệu fixture không thay nghiệm thu luồng chuột/Ribbon trên bản vẽ công trình. Manifest ghi đúng kiểm thử, source patch và hash. Candidate chưa tự kích hoạt trong Manager.
+Tiếp tục dùng hai mẫu geometry 6 hiện hành; không cần tạo thêm mẫu hay dọn kho lại. Giữ các chỉnh sửa sàn đáy dầm, hatch/khôi phục và định dạng cao độ từ build trước. B=220, H/cốt đồng nhất toàn tuyến; H>700 vẫn kéo mẫu hiện tại như đã thống nhất.

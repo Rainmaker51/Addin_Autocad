@@ -42,10 +42,12 @@ namespace BeamSlab
             double extension=0;
             foreach(var other in plan.Beams.Where(x=>x.Group!=beam.Group && LevelsMeet(beam,x)))
             {
+                var otherRoute=other.Route.Offset(other.Shift);
+                if(!otherRoute.IsArc&&Math.Abs(Vector.CrossProduct(direction,(otherRoute.B-otherRoute.A)/otherRoute.Length))<.01)continue;
                 var outline=PlanGeometry.Outline(other);
                 if(!PlanGeometry.Path(new[]{outline}).FillContains(point, .1, System.Windows.Media.ToleranceType.Absolute))continue;
                 var cuts=outline.SelectMany(e=>Intersections(ray,e)).Where(x=>x>=-.1).OrderBy(x=>x).ToArray();
-                if(cuts.Length>0)extension=Math.Max(extension,Math.Max(0,cuts.Last()));
+                var positive=cuts.Where(t=>t>.1).ToArray();if(positive.Length>0)extension=Math.Max(extension,positive.First());
             }
             return extension;
         }

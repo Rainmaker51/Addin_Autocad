@@ -48,20 +48,21 @@ namespace BeamSlab
             var layout = new DockPanel { LastChildFill = true, Margin = new Thickness(8) };
             var header = new StackPanel();
             header.Children.Add(new TextBlock { Text = "Dầm sàn kết cấu", FontSize = 21 });
-            header.Children.Add(new TextBlock { Text = "BeamSlab 0.6.0 · Bản nháp → Áp dụng vào CAD" });
+            header.Children.Add(new TextBlock { Text = "BeamSlab 0.10.0 · Bản nháp → Áp dụng vào CAD" });
             var head = Bar();
             head.Children.Add(new TextBlock { Text = "Mặt bằng", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             head.Children.Add(plans);
-            Menu(head, "Quản lý mặt bằng", ("Mở mặt bằng", () => request("open")), ("Lưu cập nhật", () => request("save")),
+            Menu(head, "Quản lý mặt bằng", ("Danh sách / thông tin tầng", () => request("floors")), ("Mở mặt bằng", () => request("open")), ("Lưu cập nhật", () => request("save")),
                 ("Lưu bản mới", () => request("copy")), ("Đổi tên", () => request("rename")), ("Xóa", () => request("delete-plan")), ("Mặt bằng mới", () => request("new")));
             header.Children.Add(head);
             var source = Bar();
             Menu(source, "Nguồn CAD", ("Chọn lưới trục", () => request("grid-select")), ("Quét nhận trục", () => request("grid")),
-                ("Cập nhật trục", () => request("grid-refresh")));
-            Menu(source, "Nền CAD", ("Quét bổ sung nền CAD", () => request("background-add")), ("Chọn lại nền CAD", () => request("background")), ("Cập nhật nền CAD", () => request("background-refresh")), ("Bỏ nền", () => Edit(p =>
+                ("Cập nhật trục", () => request("grid-refresh")),("Chọn layer cột",()=>request("column-layers")),("Cập nhật cột",()=>request("column-refresh")));
+            Menu(source, "Nền CAD", ("Chọn layer tường",()=>request("wall-layers")), ("Quét bổ sung nền CAD", () => request("background-add")), ("Chọn lại nền CAD", () => request("background")), ("Cập nhật nền CAD", () => request("background-refresh")), ("Bỏ nền", () => Edit(p =>
             {
                 p.Background.Clear();
-                foreach(var handle in p.BackgroundSources.Where(h=>!p.AxisSources.Contains(h)))p.SourceSignatures.Remove(handle);
+                p.WallLines.Clear();p.WallLayers.Clear();p.WallWarnings.Clear();p.WallReviewLines.Clear();
+                foreach(var handle in p.BackgroundSources.Where(h=>!p.AxisSources.Contains(h)&&!p.ColumnSources.Contains(h)))p.SourceSignatures.Remove(handle);
                 p.BackgroundSources.Clear();
             })));
             Button(source, "Đọc lại DWG", () => request("reload"));
@@ -82,14 +83,14 @@ namespace BeamSlab
             Button(leftActions, "Hoàn tác", () => History(false));
             Button(leftActions, "Làm lại", () => History(true));
             Button(leftActions, "Xóa chọn", DeleteSelection);
-            Menu(leftActions, "Tiện ích", ("Đánh số lại", Renumber), ("Đặt vị trí nhãn", () => Preview.ChangeMode("label")),
+            Menu(leftActions, "Tiện ích", ("Đánh số lại", Renumber), ("Tách loại riêng / gộp loại", () => Edit(p => {var groups=p.Beams.Where(b=>Selection.Contains(b.Id)).Select(b=>b.Group).ToArray();foreach(var b in p.Beams.Where(b=>groups.Contains(b.Group)))b.SeparateType=!b.SeparateType;})), ("Đặt vị trí nhãn", () => Preview.ChangeMode("label")),
                 ("Thêm nhãn lặp", () => Preview.ChangeMode("repeat-label")), ("Xóa nhãn lặp tại điểm", () => Preview.ChangeMode("delete-label")));
             Menu(leftActions, "Khôi phục", ("Kết nối lại mặt bằng",()=>request("reconnect")),("Chọn điểm chèn block",()=>request("anchor")),
                 ("Nhãn / ghi chú về mặc định",()=>request("reset-labels")),("Bảng về mặc định",()=>request("reset-tables")),
                 ("Tất cả nhãn / bảng",()=>request("reset-all")),("Khôi phục hình", () => request("restore")),
                 ("Xóa toàn bộ để làm lại",()=>request("clear")));
             Button(leftActions, "Kiểm tra", () => Run(() => { Drawing.Validate(Plan); Status.Text = "Dữ liệu mặt bằng hợp lệ."; }));
-            Menu(leftActions, "Xuất", ("Xuất chi tiết dầm", () => request("details")), ("Cập nhật chi tiết dầm", () => request("details-update")), ("Xuất bảng CSV", () => request("csv")));
+            Menu(leftActions, "Xuất", ("Xuất chi tiết dầm", () => request("details")), ("Cấu hình block mặt bằng",()=>request("tag-settings")), ("Xuất block dầm / ký hiệu sàn",()=>request("tags")), ("Chọn khung / vùng trình bày",()=>request("detail-frame")), ("Cấu hình khung",()=>request("detail-frame-settings")), ("Xuất bảng CSV", () => request("csv")));
             footer.Children.Add(leftActions);
             DockPanel.SetDock(footer, Dock.Bottom);
             layout.Children.Add(footer);
@@ -115,7 +116,7 @@ namespace BeamSlab
             Button(tools, "Vẽ Dầm ▾", () => DrawType(false));
             Button(tools, "Lấy tuyến CAD", () => DrawType(true));
             Button(tools, "Bố trí tự động", Automatic);
-            Menu(tools, "Gộp / Tách", ("Gộp cấu kiện", Merge), ("Tách tại điểm chọn", () => Preview.ChangeMode("split")),
+            Menu(tools, "Gộp / Tách", ("Gộp cấu kiện", Merge), ("Tách tại điểm chọn", () => Preview.ChangeMode("split")), ("Tách theo dầm giao", SplitCrossing),
                 ("Tách theo trục tại đoạn chọn", SeparateGroup), ("Bỏ gộp", SeparateGroup));
             Toggle(tools, "Bắt điểm", true, x => Preview.Snap = x);
             Toggle(tools, "Khóa phương", true, x => Preview.Ortho = x);
@@ -255,6 +256,7 @@ namespace BeamSlab
 
         internal void Load(Plan plan, List<Plan> saved)
         {
+            BeamClassification.Consolidate(plan);
             Plan = plan;
             Saved = saved;
             Dirty = false;
@@ -274,6 +276,7 @@ namespace BeamSlab
                 var draft = Plan.Copy(Plan);
                 change(draft);
                 if (rebuild) { PlanGeometry.UpdateEnvelope(draft); PlanGeometry.Rebuild(draft); }
+                BeamClassification.Consolidate(draft);
                 var graphics = PlanGeometry.Scene(draft);
                 undo.Push(before);
                 redo.Clear();
@@ -309,6 +312,7 @@ namespace BeamSlab
                 var rows = Rows().ToArray();
                 table.ItemsSource = rows;
                 foreach (var row in rows.Where(r => Selection.Contains(r.Id))) table.SelectedItems.Add(row);
+                if(table.SelectedItems.Count>0)table.ScrollIntoView(table.SelectedItems[0]);
                 RefreshProperties();
                 RefreshTypes();
                 RefreshCrossCard();
@@ -317,6 +321,8 @@ namespace BeamSlab
                 if(offLevel>0)Status.Text+=" · "+offLevel+" dầm khác cốt chung";
                 if (Plan.Zones.Any(z => z.NeedsReview)) Status.Text += " · Kiểm tra vùng sàn khác cốt / chiều dày vừa nhập";
                 if (OpeningWarnings.Count > 0) Status.Text += " · " + OpeningWarnings.Count + " ô chờ giao dầm hoặc vượt biên sàn";
+                if(Plan.Zones.Any(z=>z.BottomLevelMissing))Status.Text+=" · Có sàn đáy dầm chưa xác định được dầm bao; giữ cốt cũ";
+                if(Plan.WallWarnings.Count>0)Status.Text+=" · "+Plan.WallWarnings.Count+" cảnh báo tường: "+Plan.WallWarnings[0];
                 Preview.InvalidateVisual();
             }
             finally { refreshing = false; }
@@ -359,7 +365,7 @@ namespace BeamSlab
             properties.Children.Clear();
             properties.Margin = new Thickness(8);
             var common = Bar();
-            Number(common, "Cốt mặt trên sàn (mm)", Plan.Top, x => Edit(p => p.Top = x));
+            Number(common, "Cốt mặt trên sàn (mm)", Plan.Top, x => Edit(p => {var old=p.Top;p.Top=x;foreach(var b in p.Beams.Where(b=>!b.IndependentTop&&Math.Abs(b.Top-old)<.01))b.Top=x;}));
             Number(common, "Chiều dày mặc định (mm)", Plan.SlabDepth, x => Edit(p => p.SlabDepth = Positive(x)));
             properties.Children.Add(common);
             var beams = Plan.Beams.Where(b => Selection.Contains(b.Id)).ToArray();
@@ -371,18 +377,22 @@ namespace BeamSlab
                 TextBoxField(properties, "Mã dầm", b.Code, x => Edit(p =>
                 {
                     var groups = p.Beams.Where(t => Selection.Contains(t.Id)).Select(t => t.Group).ToHashSet();
-                    foreach (var member in p.Beams.Where(t => groups.Contains(t.Group))) { member.Code = x; member.Edited = true; }
+                    var signatures=groups.Select(g=>BeamClassification.Signature(p,g)).Distinct().ToArray();
+                    if(string.IsNullOrWhiteSpace(x)||signatures.Length!=1||p.BeamCodes.Any(k=>k.Key!=signatures[0]&&k.Value==x))throw new InvalidOperationException("Mỗi mã dùng cho một loại dầm; chọn các dầm cùng loại và mã chưa dùng.");
+                    p.BeamCodes[signatures[0]]=x;
                 }));
                 var values = Bar();
                 Number(values, "B (mm)", b.Width, x => ChangeBeams(t => t.Width = Positive(x), true));
                 Number(values, "H (mm)", b.Depth, x => ChangeBeams(t => t.Depth = Positive(x), true));
-                Number(values, "Cốt mặt trên (mm)", b.Top, x => ChangeBeams(t => t.Top = x));
+                Number(values, "Cốt mặt trên (mm)", b.Top, x => ChangeBeams(t => {t.Top = x;t.IndependentTop=true;}));
+                Number(values, "Đường kính thép chủ", b.Diameter??(BeamRoles.Role(Plan,b)=="Chính"?20:18), x => Edit(p=>{var groups=p.Beams.Where(m=>Selection.Contains(m.Id)).Select(m=>m.Group).ToArray();foreach(var member in p.Beams.Where(m=>groups.Contains(m.Group)))member.Diameter=Positive(x);}));
                 Number(values, "Dịch tim theo tuyến (mm)", b.Shift, x => ChangeBeams(t => t.Shift = x, true));
                 properties.Children.Add(values);
-                Button(properties,"Áp cốt chung cho dầm được chọn",()=>ChangeBeams(t=>t.Top=Plan.Top));
+                Button(properties,"Chọn dầm đỡ cho tuyến này",()=>BearingChoices.Show(this,b.Group));
+                Button(properties,"Áp cốt chung cho dầm được chọn",()=>ChangeBeams(t=>{t.Top=Plan.Top;t.IndependentTop=false;}));
                 Button(properties, "Áp cốt này cho cả dầm", () => Edit(p =>
                 {
-                    foreach (var m in p.Beams.Where(t => t.Group == b.Group)) { m.Top = b.Top; m.Edited = true; }
+                    foreach (var m in p.Beams.Where(t => t.Group == b.Group)) { m.Top = b.Top; m.IndependentTop=true;m.Edited = true; }
                 }));
             }
             else if (zones.Length > 0)
@@ -419,8 +429,8 @@ namespace BeamSlab
                 var opening=openings[0];
                 void ChangeOpening(Action<Zone> change)=>Edit(p=>{foreach(var z in p.Openings.Where(z=>Selection.Contains(z.Id)))change(z);});
                 TextBoxField(properties,"Nội dung ô chờ",opening.Code,x=>ChangeOpening(z=>z.Code=x.Trim()));
-                Number(properties,"Cạnh đặt hatch (1…n)",opening.HatchEdge+1,x=>ChangeOpening(z=>z.HatchEdge=Math.Max(0,Math.Min((int)x-1,z.Loops[0].Count-1))));
-                Number(properties,"Bề rộng dải hatch (mm)",opening.HatchWidth,x=>ChangeOpening(z=>z.HatchWidth=Positive(x)));
+                Number(properties,"Độ vát cạnh trái (mm)",opening.OpeningInsetX,x=>ChangeOpening(z=>z.OpeningInsetX=Positive(x)));
+                Number(properties,"Độ vát cạnh dưới (mm)",opening.OpeningInsetY,x=>ChangeOpening(z=>z.OpeningInsetY=Positive(x)));
             }
         }
 
@@ -437,7 +447,7 @@ namespace BeamSlab
 
         void ChangeZones(Action<Zone> operation) => Edit(p =>
         {
-            foreach (var z in p.Zones.Where(x => Selection.Contains(x.Id))) operation(z);
+            foreach (var z in p.Zones.Where(x => Selection.Contains(x.Id))){var oldTop=z.Top;var kind=z.Kind;operation(z);if(kind==ZoneKind.AtBeamBottom&&z.Kind==kind&&z.Top!=oldTop)z.Kind=ZoneKind.Lowered;}
         });
 
         void RefreshTypes() => BuildTypeManager();
@@ -491,6 +501,7 @@ namespace BeamSlab
                 }
                 var edge = Picker("Loại tiết diện dầm biên");
                 var middle = Picker("Loại tiết diện dầm giữa");
+                var wall=Picker("Loại tiết diện dầm đỡ tường (theo layer đã chọn)");wall.SelectedItem=Plan.Types.FirstOrDefault(t=>t.Id==Plan.WallBeamTypeId)??Type;
                 double x = Plan.ColumnFaceX, y = Plan.ColumnFaceY, top = Plan.Top, depth = Plan.SlabDepth;
                 Number(form, "Mép cột theo phương X (mm)", x, n => x = n);
                 Number(form, "Mép cột theo phương Y (mm)", y, n => y = n);
@@ -515,6 +526,7 @@ namespace BeamSlab
                         if (x < 0 || y < 0) throw new InvalidOperationException("Khoảng cách mép cột phải ≥ 0.");
                         p.ColumnFaceX = x; p.ColumnFaceY = y;
                         p.Top = top; p.SlabDepth = Positive(depth);
+                        p.WallBeamTypeId=((BeamType)wall.SelectedItem).Id;
                         p.Automatic((BeamType)middle.SelectedItem, (BeamType)edge.SelectedItem, overwrite.IsChecked == true);
                     });
                     if (undo.Count > revision) { Preview.Fit(); window.Close(); }
@@ -642,15 +654,18 @@ namespace BeamSlab
             p.Zones.RemoveAll(x => Selection.Contains(x.Id));
         }, Plan.Beams.Any(b=>Selection.Contains(b.Id)) || Plan.Openings.Any(z=>Selection.Contains(z.Id)));
 
-        void Renumber() => Edit(p =>
+        void Renumber() => Edit(p => BeamClassification.Consolidate(p,true));
+
+        void SplitCrossing()
         {
-            int i = 1;
-            foreach (var g in BeamRoles.Ordered(p))
-            {
-                var code = "D" + (i++).ToString("00");
-                foreach (var b in g) b.Code = code;
-            }
-        });
+            var selected=Plan.Beams.Where(b=>Selection.Contains(b.Id)).ToArray();
+            if(selected.Length!=2)throw new InvalidOperationException("Chọn đúng hai đoạn dầm giao nhau.");
+            var form=new StackPanel{Margin=new Thickness(12)};
+            var choice=new ComboBox{ItemsSource=new[]{"Tách dầm "+selected[0].Code,"Tách dầm "+selected[1].Code,"Tách cả hai dầm"},SelectedIndex=0};form.Children.Add(choice);
+            var win=Dialog("Tách theo dầm giao",form);
+            Button(form,"Tách tại giao điểm",()=>{Edit(p=>BeamClassification.SplitCrossing(p,p.Beams.Single(b=>b.Id==selected[0].Id),p.Beams.Single(b=>b.Id==selected[1].Id),choice.SelectedIndex),true);win.DialogResult=true;});
+            Autodesk.AutoCAD.ApplicationServices.Core.Application.ShowModalWindow(win);
+        }
 
         void Merge() => Edit(p =>
         {

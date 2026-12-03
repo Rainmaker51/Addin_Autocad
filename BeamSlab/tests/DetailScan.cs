@@ -42,7 +42,7 @@ namespace BeamSlab
      {
       var att=(AttributeReference)tx.GetObject(id,OpenMode.ForRead);FieldData(att);
       attrs.Add(new{att.Tag,att.TextString,Handle=att.Handle.ToString(),att.HasFields});
-      shapes.Add(new{Type="Text",Text=att.TextString,Height=att.Height,Position=Point(att.Position.TransformBy(transform)),Layer=att.Layer,Path=path});
+      if(att.Visible&&!att.Invisible)shapes.Add(new{Type="Text",Text=att.TextString,Height=att.Height,Position=Point(att.Position.TransformBy(transform)),Layer=att.Layer,Path=path});
      }
      var props=new List<object>();if(block.IsDynamicBlock)foreach(DynamicBlockReferenceProperty prop in block.DynamicBlockReferencePropertyCollection)props.Add(new{prop.PropertyName,prop.Value,prop.ReadOnly});
      records.Add(new{Type=type,Handle=handle,Path=path,Name=def.Name,Position=Point(block.Position.TransformBy(transform)),BaseName=block.IsDynamicBlock?((BlockTableRecord)tx.GetObject(block.DynamicBlockTableRecord,OpenMode.ForRead)).Name:def.Name,Dynamic=block.IsDynamicBlock,Attributes=attrs,Properties=props});

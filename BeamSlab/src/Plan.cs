@@ -50,6 +50,11 @@ namespace BeamSlab
         }
     }
 
+    public sealed class BeamBearing
+    {
+        public string BeamGroup {get;set;}
+        public string SupportGroup {get;set;}
+    }
     public sealed class Member
     {
         public override string ToString() => Code;
@@ -58,9 +63,13 @@ namespace BeamSlab
         public string Code { get; set; }
         public string TypeId { get; set; }
         public string AxisKey { get; set; }
+        public string WallKey {get;set;}
         public string AxisLabel { get; set; }
         public bool Edited { get; set; }
         public bool ExactLength { get; set; }
+        public bool SeparateType {get;set;}
+        public double? Diameter {get;set;}
+        public bool IndependentTop {get;set;}
         public string RoleOverride { get; set; }
         public Trace Route { get; set; }
         public double Shift { get; set; }
@@ -107,9 +116,12 @@ namespace BeamSlab
         public double? Depth { get; set; }
         public List<List<Trace>> Loops { get; set; } = new List<List<Trace>>();
         public bool NeedsReview { get; set; }
+        public bool BottomLevelMissing {get;set;}
         public string TypeId { get; set; }
         public int HatchEdge { get; set; }
         public double HatchWidth { get; set; } = 150;
+        public double OpeningInsetX {get;set;}=325.461929827;
+        public double OpeningInsetY {get;set;}=313.137599656;
         internal bool Match(Zone other) => Kind == other.Kind && Top == other.Top && Depth == other.Depth;
     }
 
@@ -117,6 +129,9 @@ namespace BeamSlab
     {
         public string Id { get; set; } = NewId();
         public string Name { get; set; } = "Mặt bằng 1";
+        public int FloorNumber {get;set;}=1;
+        public Dictionary<string,string> BeamCodes {get;set;}=new Dictionary<string,string>();
+        public PlanTagSettings TagSettings {get;set;}=new PlanTagSettings();
         public BeamExportSettings DetailSettings { get; set; } = new BeamExportSettings();
         public override string ToString() => Name;
         public int Revision { get; set; }
@@ -139,6 +154,9 @@ namespace BeamSlab
         public string Output { get; set; }
         public string OutputSignature { get; set; }
         public string GeometrySignature { get; set; }
+        public string CriticalSignature {get;set;}
+        public List<string> CoreEntityHandles {get;set;}=new List<string>();
+        public List<OutputLink> PresentationLinks {get;set;}=new List<OutputLink>();
         public Point Anchor { get; set; }
         public List<OutputLink> Annotations { get; set; } = new List<OutputLink>();
         public List<string> AxisLayers { get; set; } = new List<string>();
@@ -149,8 +167,17 @@ namespace BeamSlab
         public List<string> SuppressedSpans { get; set; } = new List<string>();
         public List<string> AxisSources { get; set; } = new List<string>();
         public List<string> BackgroundSources { get; set; } = new List<string>();
+        public List<string> ColumnSources {get;set;}=new List<string>();
+        public List<string> ColumnLayers {get;set;}=new List<string>();
+        public List<List<Trace>> Columns {get;set;}=new List<List<Trace>>();
+        public List<BeamBearing> Bearings {get;set;}=new List<BeamBearing>();
         public List<Trace> Axes { get; set; } = new List<Trace>();
         public List<Trace> Background { get; set; } = new List<Trace>();
+        public List<string> WallLayers {get;set;}=new List<string>();
+        public string WallBeamTypeId {get;set;}
+        public List<Trace> WallLines {get;set;}=new List<Trace>();
+        public List<string> WallWarnings {get;set;}=new List<string>();
+        public List<Trace> WallReviewLines {get;set;}=new List<Trace>();
         [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
         public List<BeamType> Types { get; set; } = new List<BeamType> { new BeamType() };
         public List<Member> Beams { get; set; } = new List<Member>();
@@ -262,6 +289,9 @@ namespace BeamSlab
                         double endFace = vertical ? ColumnFaceY : ColumnFaceX;
                         double Extension(int index)
                         {
+                            var node=vertical?RawNode(grid,i,index):RawNode(grid,index,i);
+                            var cuts=Columns.Select(c=>ColumnGeometry.Cut(c,node,direction)).Where(c=>c!=null&&c.Item1<=.1&&c.Item2>=-.1).ToArray();
+                            if(cuts.Length>0)return index==0?cuts.Max(c=>-c.Item1):cuts.Max(c=>c.Item2);
                             var cross = crossingAxes[index];
                             var normal = Trace.Normal(new Vector(cross.X2-cross.X1,cross.Y2-cross.Y1));
                             return endFace / Math.Abs(Vector.Multiply(direction,normal));
@@ -279,12 +309,14 @@ namespace BeamSlab
             Create(true, grid.Vertical.Length, grid.Horizontal.Length);
             result.AddRange(previous.Values.Where(x => x.Edited && !result.Any(y => y.Id == x.Id)));
             Beams = result;
+            PlanAutomation.WallBeams(this,Types.FirstOrDefault(t=>t.Id==WallBeamTypeId)??type);
             AutomaticBorder = PlanGeometry.Ring(new[]
             {
                 first, RawNode(grid, grid.Vertical.Length - 1, 0), last, RawNode(grid, 0, grid.Horizontal.Length - 1)
             });
             PlanGeometry.UpdateEnvelope(this);
             PlanGeometry.Rebuild(this);
+            PlanAutomation.BottomSlabs(this);
         }
 
         static Point RawNode(AxisTopology grid, int i, int j)

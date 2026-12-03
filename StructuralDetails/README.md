@@ -1,4 +1,10 @@
-# Thư viện chi tiết kết cấu — StructuralDetails 0.4.0
+# StructuralDetails 0.7.0
+
+[Thay đổi 0.7.0](docs/RELEASE-0.7.0.md): ký hiệu sàn trong kho nhãn, gối cột lệch tim và trục nguồn; dùng với BeamSlab 0.9.0. Kho hiện hành giữ 24 mẫu chi tiết và danh mục nhãn riêng.
+
+# Thư viện chi tiết kết cấu — StructuralDetails 0.5.0
+
+0.5.0: [Bộ cụm dầm chính và mặt cắt gốc](docs/RELEASE-0.5.0.md), dùng cùng BeamSlab 0.7.0. Nạp nguyên cụm và co kéo/sao chép, giữ FIELD.
 
 0.4.0: [Dầm sàn và dầm nhiều nhịp](docs/RELEASE-0.4.0.md), dùng cùng BeamSlab 0.6.0. Nạp bộ mẫu, cấu hình tai/nhịp, xuất thử và FIELD.
 

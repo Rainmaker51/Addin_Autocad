@@ -35,5 +35,11 @@ namespace BeamSlab
    var target=Path.GetFullPath(run);if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(target,"owner.json")))return;
    try{Directory.Delete(target,true);}catch(IOException){}catch(UnauthorizedAccessException){}
   }
+  internal static string SaveDrawings(IList<Job> jobs,string directory,string parent)
+  {
+   var target=Path.Combine(Path.GetFullPath(parent),"Chi-tiet-dam-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(target);
+   foreach(var job in jobs){string code=new string((job.Code??"Dam").Where(c=>!Path.GetInvalidFileNameChars().Contains(c)).ToArray());File.Copy(Path.Combine(directory,job.Name+".dwg"),Path.Combine(target,job.Name+"-"+code+".dwg"),false);}
+   return target;
+  }
  }
 }

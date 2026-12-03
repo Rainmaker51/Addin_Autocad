@@ -13,7 +13,7 @@ namespace StructuralDetails.Protocol
         public double[] LeaderA {get;set;}=new[]{-500.0,0};public double[] LeaderB {get;set;}=new[]{0.0,0};
         public string Asset {get;set;}public string AssetHash {get;set;}public string SpecHash {get;set;}
         public override string ToString()=>Code+" · "+Name+" · r"+Revision+(Retired?" · Ngừng dùng":"");
-        internal void Validate(){if(!Guid.TryParseExact(Id,"N",out var id)||string.IsNullOrWhiteSpace(Name)||!new[]{"strip","beam","stair","brick","pad"}.Contains(Group)||string.IsNullOrWhiteSpace(BlockName)||string.IsNullOrWhiteSpace(BlockHandle)||LeaderA==null||LeaderB==null||LeaderA.Length!=2||LeaderB.Length!=2||LeaderA.Concat(LeaderB).Any(v=>double.IsNaN(v)||double.IsInfinity(v)))throw new InvalidOperationException("Mẫu nhãn: kiểm tra tên, nhóm, block ATT và nét chỉ.");}
+        internal void Validate(){if(!Guid.TryParseExact(Id,"N",out var id)||string.IsNullOrWhiteSpace(Name)||!new[]{"strip","beam","slab","stair","brick","pad"}.Contains(Group)||string.IsNullOrWhiteSpace(BlockName)||string.IsNullOrWhiteSpace(BlockHandle)||LeaderA==null||LeaderB==null||LeaderA.Length!=2||LeaderB.Length!=2||LeaderA.Concat(LeaderB).Any(v=>double.IsNaN(v)||double.IsInfinity(v)))throw new InvalidOperationException("Mẫu nhãn: kiểm tra tên, nhóm, block ATT và nét chỉ.");}
     }
     internal sealed class AnnotationCatalog
     {

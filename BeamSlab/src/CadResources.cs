@@ -28,6 +28,7 @@ namespace BeamSlab
             ("step","layers","Layer ranh chênh cốt"), ("thickness","layers","Layer ranh chiều dày"),
             ("opening","layers","Layer biên ô chờ"), ("label","layers","Layer mã / cao độ"),
             ("centerline","layers","Layer tim dầm"),
+            ("main-tag","layers","Layer block dầm chính"), ("secondary-tag","layers","Layer block dầm phụ"), ("slab-tag","layers","Layer ký hiệu sàn"),
             ("text","texts","Kiểu chữ"), ("lowered","hatches","Hatch sàn hạ cốt"),
             ("at-bottom","hatches","Hatch sàn đáy dầm"), ("opening-hatch","hatches","Hatch ô chờ")
         };

@@ -37,11 +37,11 @@ namespace StructuralDetails
             try{
                 if(action.StartsWith("note-",StringComparison.Ordinal)){AnnotationAction(doc,action);return;}
                 if(action=="beam-config"){ConfigureBeamTest();return;}
-                if(action=="beam-import")
+                if(action=="beam-import"||action=="beam-main-import")
                 {
                     var dialog=new Microsoft.Win32.OpenFileDialog{Filter="Mẫu chi tiết dầm (*.dwg)|*.dwg"};if(dialog.ShowDialog()!=true)return;
                     var directory=Path.GetDirectoryName(NewWork("beam-import.dwg"));
-                    var models=CadEngine.RegisterBeamModels(dialog.FileName,directory);
+                    var models=action=="beam-main-import"?new List<Tuple<Template,string>>{CadEngine.RegisterBeamAssembly(dialog.FileName,directory)}:CadEngine.RegisterBeamModels(dialog.FileName,directory);
                     var before=panel.Store.Read();
                     foreach(var model in models)
                     {

@@ -1,0 +1,47 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.ApplicationServices;
+namespace BeamSlab
+{
+ public sealed partial class Host
+ {
+  static void ReadColumns(Document doc,bool refresh)
+  {
+   var handles=panel.Plan.ColumnSources.ToList();
+   if(!refresh||handles.Count==0)
+   {
+    var selected=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\nChọn nét cột/block cột hoặc nền chứa layer cột: "});if(selected.Status!=PromptStatus.OK)return;
+    handles=selected.Value.GetObjectIds().Select(id=>id.Handle.ToString()).ToList();
+   }
+   var curves=new List<(string Layer,Trace Curve)>();var signatures=new Dictionary<string,string>();
+   using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())foreach(var handle in handles)
+   {
+    var id=Drawing.Resolve(doc.Database,handle);if(id.IsNull)throw new InvalidOperationException("Mất nguồn cột #"+handle+"; chọn lại layer cột.");
+    var entity=(Entity)tx.GetObject(id,OpenMode.ForRead);Drawing.ReadNested(entity,tx,Matrix3d.Identity,null,curves);signatures[handle]=Drawing.SourceSignature(entity,tx);
+   }
+   if(curves.Count==0)throw new InvalidOperationException("Nguồn cột cần có nét bao tiết diện khép kín, nằm trên mặt bằng.");
+   void Apply(List<string> layers)
+   {
+    Prime(curves[0].Curve.A);
+    var traces=curves.Where(c=>layers.Contains(c.Layer)).Select(c=>Plan.Copy(c.Curve)).ToList();Localize(traces,panel.Plan.Origin);var footprints=ColumnGeometry.Footprints(traces);
+    if(footprints.Count==0)throw new InvalidOperationException("Không nhận được tiết diện cột kín trên layer đã chọn. Kiểm tra nét bao cột.");
+    panel.Edit(p=>{foreach(var old in p.ColumnSources.Where(h=>!p.AxisSources.Contains(h)&&!p.BackgroundSources.Contains(h)))p.SourceSignatures.Remove(old);p.ColumnSources=handles;p.ColumnLayers=layers;p.Columns=footprints;foreach(var item in signatures)p.SourceSignatures[item.Key]=item.Value;});
+    panel.Status.Text="Đã nhận "+footprints.Count+" tiết diện cột thực tế. Kiểm tra nét bao màu xanh trên preview.";
+   }
+   if(refresh){Apply(panel.Plan.ColumnLayers.ToList());return;}
+   var list=new ListBox{ItemsSource=curves.Select(c=>c.Layer).Distinct().OrderBy(x=>x).ToArray(),SelectionMode=System.Windows.Controls.SelectionMode.Multiple,Height=260};
+   foreach(var layer in panel.Plan.ColumnLayers)list.SelectedItems.Add(layer);
+   var form=new StackPanel{Margin=new Thickness(12)};form.Children.Add(new TextBlock{Text="Chọn layer chứa nét bao tiết diện cột. Nét bao kín xác định vị trí và bề rộng gối thực tế; giao trục không tự coi là cột.",TextWrapping=TextWrapping.Wrap});form.Children.Add(list);
+   var error=new TextBlock{TextWrapping=TextWrapping.Wrap};form.Children.Add(error);var button=new Button{Content="Nhận tiết diện cột",Margin=new Thickness(0,10,0,0)};form.Children.Add(button);
+   var window=new Window{Title="Chọn layer cột",Width=480,SizeToContent=SizeToContent.Height,Content=form,Resources=panel.Resources,Background=panel.Background,Foreground=panel.Foreground};
+   button.Click+=(s,e)=>{try{Apply(list.SelectedItems.Cast<string>().ToList());window.Close();}catch(Exception ex){error.Text=ex.Message;}};
+   Autodesk.AutoCAD.ApplicationServices.Core.Application.ShowModalWindow(window);
+  }
+ }
+}

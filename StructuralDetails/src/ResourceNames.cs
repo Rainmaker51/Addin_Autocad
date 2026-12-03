@@ -8,6 +8,10 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 namespace StructuralDetails.Native
 {
+    internal sealed class ResourceConflictException:InvalidOperationException
+    {
+        internal ResourceConflictException(string message):base(message){}
+    }
     internal static class ResourceNames
     {
         internal static void Verify(Database source,Transaction read,Database target)
@@ -23,7 +27,7 @@ namespace StructuralDetails.Native
                             var symbols=(SymbolTable)tx.GetObject(table,OpenMode.ForRead);if(symbols.Has(record.Name)){
                                 var existing=tx.GetObject(symbols[record.Name],OpenMode.ForRead);
                                 string expected=State(record,read,0),actual=State(existing,tx,0);
-                                if(expected!=actual){var root=Environment.GetEnvironmentVariable("FSM_TEST_ROOT");if(!string.IsNullOrEmpty(root)&&System.IO.File.Exists(System.IO.Path.Combine(root,"test-run.json"))){System.IO.File.WriteAllText(System.IO.Path.Combine(root,"resource-conflict-source.txt"),expected);System.IO.File.WriteAllText(System.IO.Path.Combine(root,"resource-conflict-target.txt"),actual);}string mismatch=string.Join("; ",expected.Split('|').Except(actual.Split('|')).Take(4));throw new InvalidOperationException("Xung đột "+record.GetType().Name+" '"+record.Name+"': DWG đích khác mẫu. Không đổi tên hoặc ghi đè. Khác: "+mismatch);}
+                                if(expected!=actual){var root=Environment.GetEnvironmentVariable("FSM_TEST_ROOT");if(!string.IsNullOrEmpty(root)&&System.IO.File.Exists(System.IO.Path.Combine(root,"test-run.json"))){System.IO.File.WriteAllText(System.IO.Path.Combine(root,"resource-conflict-source.txt"),expected);System.IO.File.WriteAllText(System.IO.Path.Combine(root,"resource-conflict-target.txt"),actual);}string mismatch=string.Join("; ",expected.Split('|').Except(actual.Split('|')).Take(4));throw new ResourceConflictException("Xung đột "+record.GetType().Name+" '"+record.Name+"': DWG đích khác mẫu. Không đổi tên hoặc ghi đè. Khác: "+mismatch);}
                             }
                         }
                         if(record is BlockTableRecord definition)foreach(ObjectId child in definition)queue.Enqueue(child);

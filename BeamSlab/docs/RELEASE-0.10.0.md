@@ -1,0 +1,17 @@
+# BeamSlab 0.10.0
+
+Bản điều chỉnh tiếp theo 0.9.0. Chỉ cập nhật BeamSlab; tiếp tục dùng StructuralDetails 0.7.0 và kho hiện hành, không đăng ký lại mẫu.
+
+1. **Tách theo dầm giao** tạo hai tuyến độc lập. Các đoạn nối tiếp ở phía sau điểm tách chuyển cùng tuyến mới. Tính lại chiều dài, nhãn, phân loại và mã cho từng tuyến; giữ tiết diện, cao độ, thép và vai trò chính/phụ trước khi tách. Không tự tạo cột hoặc gối tại điểm tách.
+2. **Mã theo tầng:** sửa dữ liệu 0.9.0 bị lệch giữa tên mặt bằng, số tầng và bộ nhớ mã. Mặt bằng 1 dùng D1-…, mặt bằng 2 dùng D2-… Khi mở, lưu, áp dụng, đổi số tầng hoặc sao chép, tiền tố được thống nhất lại; giữ số thứ tự loại khi có thể. Đổi tên/sao chép mặt bằng nhập số tầng.
+3. **Vị trí nhãn/block dầm:** trung điểm toàn tuyến; phương X dịch lên 200, phương Y dịch trái 200 theo phương lưới trục. Nhãn mặc định cũ +150 được chuyển sang quy tắc mới; giữ vị trí đã kéo chỉnh riêng và nhãn lặp.
+4. **Gộp loại:** giao trục hoặc giao dầm ở giữa dầm chính, khi không có cột thực, không tạo thêm nhịp/gối cột hay loại dầm khác. Kiểm tra trường hợp ba tuyến cùng cấu tạo, cùng chiều dài, hai đầu cột và khác vị trí dầm phụ giao: dùng chung mã và số lượng 3. Gối thực ở đầu tuyến vẫn theo dữ liệu cột/quan hệ dầm đỡ.
+5. **Xuất kèm khung:** bỏ hoàn toàn tỷ lệ nhóm của 0.9.0. Giữ nguyên hình học nguồn, tỷ lệ block khung và chi tiết. Chỉ sao chép/di chuyển, dầm chính 1×2, dầm phụ 3×2. Chi tiết quá khổ vẫn xuất; không chặn, không thu nhỏ. Chi tiết vượt ô đặt từ lề trên/trái; có thể đè sang ô/khung khác để người dùng chỉnh sau. Preview thể hiện kích thước thật tương đối và báo số chi tiết vượt ô. Thu phóng màn hình preview không làm đổi tỷ lệ CAD. Dim/FIELD nằm trong block chi tiết ở nguyên kích thước nguồn.
+6. **ATT CHITIET:** dầm phụ điền dạng mặt cắt được chọn 1–7; dầm chính điền chuỗi A/B/C và số 0 đầu, ví dụ 0AABA, 0CAABAC. A: nhịp tim–tim từ 3000; B: dưới 3000; C: công xôn thực. Các ATTR tên, tiết diện, chiều dài, DK và FIELD gốc tiếp tục giữ cơ chế cũ.
+7. **Ô chờ:** lấy hình vát từ file Mẫu mặt bằng kết cấu.dwg đã cung cấp. Hai cạnh chéo sát trái và dưới tạo vùng hatch chữ L, giữa ô trống. Mẫu thông tầng đo được độ vát 325.461929827 / 313.137599656 mm, có thể chỉnh trong thông số ô; ô nhỏ tự giới hạn độ vát để không lấp giữa. Hatch CORK scale500 theo mẫu; layer/màu vẫn theo tài nguyên hatch đang chọn. Preview và CAD dùng chung biên. Đường bao ô chờ và kích thước kết cấu không đổi. Hatch/đường ký hiệu thuộc phần trình bày, tách khỏi hình học cốt lõi.
+8. **Không dim tự động khi xuất block tên dầm.** Không thêm chọn DimStyle/layer dim cho tính năng này; dim trong chi tiết dầm vẫn giữ.
+9. **Màu cao độ sàn trên preview:** cùng cao độ dùng cùng màu kể cả không liền nhau; khác cao độ dùng màu khác. Bằng cốt mặc định của tầng giữ nền cũ. Đổi màu không làm thay đổi cao độ hoặc màu CAD xuất ra.
+
+Sau cập nhật, mở đúng mặt bằng, kiểm tra preview và bấm Áp dụng vào CAD để cập nhật đầu ra cũ. Đối với các đoạn đã tách bằng 0.9.0 nhưng còn chung tuyến, chọn lại đoạn dầm tại chỗ tách và dầm giao, rồi chạy Tách theo dầm giao. Lệnh nhận được cả giao điểm nằm tại đầu chung của hai đoạn cũ và tách tuyến tại đó, không thêm hình học. Không tự đoán các điểm tách khác khi chỉ mở DWG.
+
+Giới hạn cũ giữ nguyên: chi tiết dầm chính thẳng b220, H/cốt đồng nhất; mẫu mở rộng tiết diện/bố trí thép chờ bổ sung. Các tài nguyên cùng tên khác định nghĩa vẫn báo xung đột, không ghi đè hoặc tự đổi tên. Kiểm thử native và render WPF không thay thế nghiệm thu tương tác chuột toàn luồng qua Manager.

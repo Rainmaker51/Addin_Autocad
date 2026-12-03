@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>0.6.0</Version>
+    <Version>0.10.0</Version>
     <LangVersion>latest</LangVersion>
     <AutoCadDir Condition="'$(AutoCadDir)'==''">$(ProgramFiles)/Autodesk/AutoCAD 2021</AutoCadDir>
     <ManagerRepo Condition="'$(ManagerRepo)'==''">$(MSBuildProjectDirectory)/../../../AI-CAD-MCP</ManagerRepo>
@@ -28,9 +28,12 @@
     <Compile Include="../../StructuralDetails/src/CadEngine.cs" Link="DetailNative/CadEngine.cs" />
     <Compile Include="../../StructuralDetails/src/BeamDetailPlacement.cs" Link="DetailNative/BeamDetailPlacement.cs" />
     <Compile Include="../../StructuralDetails/src/BeamRegistration.cs" Link="DetailNative/BeamRegistration.cs" />
+    <Compile Include="../../StructuralDetails/src/BeamAssemblyRegistration.cs" Link="DetailNative/BeamAssemblyRegistration.cs" />
+    <Compile Include="../../StructuralDetails/src/BeamAssemblyEngine.cs" Link="DetailNative/BeamAssemblyEngine.cs" />
     <Compile Include="../../StructuralDetails/src/BeamDetailEngine.cs" Link="DetailNative/BeamDetailEngine.cs" />
     <Compile Include="../../StructuralDetails/src/ResourceNames.cs" Link="DetailNative/ResourceNames.cs" />
     <Compile Include="../../StructuralDetails/src/CadLayers.cs" Link="DetailNative/CadLayers.cs" />
+    <Compile Include="../../StructuralDetails/src/AnnotationCad.cs" Link="DetailNative/AnnotationCad.cs" />
     <Compile Include="../../StructuralDetails/src/HatchStretch.cs" Link="DetailNative/HatchStretch.cs" />
     <Compile Include="../../StructuralDetails/src/PadStretch.cs" Link="DetailNative/PadStretch.cs" />
     <Compile Include="../../StructuralDetails/src/MasonryStretch.cs" Link="DetailNative/MasonryStretch.cs" />

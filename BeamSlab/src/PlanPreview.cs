@@ -91,15 +91,16 @@ namespace BeamSlab
             }
             if (panel.Filter != "Dầm")
             {
+                var slabColors=SlabPreviewColors.Read(panel.Plan);
                 if (panel.Filter != "Ô chờ")
                     foreach (var zone in panel.Plan.Zones)
-                        dc.DrawGeometry(zone.Kind == ZoneKind.Slab || !panel.Plan.ShowHatches ? Fill : Lowered, null, PlanGeometry.Path(zone.Loops));
+                        dc.DrawGeometry(slabColors.TryGetValue(SlabPreviewColors.Level(zone.Top??panel.Plan.Top),out var color)?color:Fill, null, PlanGeometry.Path(zone.Loops));
                 if (panel.Filter != "Sàn" && panel.Plan.ShowHatches)
                     foreach (var opening in panel.Plan.Openings)
                     {
-                        var band=PlanGeometry.Path(PlanGeometry.HatchLoops(opening));
+                        var band=PlanGeometry.Path(PlanGeometry.HatchLoops(opening,panel.Plan));
                         if(band.IsEmpty())continue;
-                        dc.DrawGeometry(Cutout,null,band);
+                        dc.DrawGeometry(Cutout,new Pen(Opening,.6/scale),band);
                         dc.PushClip(band);
                         var box=band.Bounds;double step=8/scale;
                         for(double x=box.Left-box.Height;x<box.Right;x+=step)
@@ -114,6 +115,8 @@ namespace BeamSlab
             foreach(var zone in panel.Plan.Zones.Concat(panel.Plan.Openings).Where(z=>panel.Selection.Contains(z.Id)))
                 dc.DrawGeometry(SelectedFill,null,PlanGeometry.Path(zone.Loops));
             if (panel.Plan.ShowBackground) foreach (var t in panel.Plan.Background) Stroke(t, Existing);
+            foreach(var t in panel.Plan.Columns.SelectMany(c=>c))Stroke(t,Step);
+            foreach(var t in panel.Plan.WallReviewLines)Stroke(t,Brushes.OrangeRed,DashStyles.Dash);
             if (panel.Plan.ShowAxes) foreach (var t in panel.Plan.Axes) Stroke(t, Muted, DashStyles.DashDot);
             if (panel.Plan.ShowCenters)
                 foreach (var b in panel.Plan.Beams) Stroke(b.Route.Offset(b.Shift), Muted, DashStyles.DashDot);
@@ -147,7 +150,7 @@ namespace BeamSlab
                 foreach (var item in panel.Plan.Beams.GroupBy(b => b.Group))
                 {
                     var b = item.First();
-                    Label(panel.Plan.BeamCaption(b.Group), Position(b.Group, b.Route.At(.5) + new Vector(0, 150)),
+                    Label(panel.Plan.BeamCaption(b.Group), Position(b.Group, BeamClassification.LabelPoint(panel.Plan,b.Group)),
                         item.Any(m=>panel.Selection.Contains(m.Id)) ? Selection : Main);
                 }
             if (panel.Plan.ShowSlabLabels && (panel.Filter == "Tất cả" || panel.Filter == "Sàn"))

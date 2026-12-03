@@ -24,7 +24,8 @@ namespace StructuralDetails.Native
         internal static void Evaluate(Database db,Transaction tx,IEnumerable<ObjectId> ids)
         {
             var objects=ids.Where(id=>!id.IsErased).SelectMany(id=>Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx)).ToList();
-            for(int pass=0;pass<3;pass++)foreach(var o in objects.Where(o=>o.HasFields)){
+            for(int pass=0;pass<3;pass++){
+            foreach(var o in objects.Where(o=>o.HasFields)){
                 var f=(Field)tx.GetObject(o.GetField(),OpenMode.ForWrite);f.SetFieldCode(f.GetFieldCode(FieldCodeFlags.AddMarkers));f.Evaluate((int)FieldEvaluationContext.Demand,db);
                 if(pass==2&&f.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("FIELD không cập nhật được #"+o.Handle);
             }
@@ -37,6 +38,7 @@ namespace StructuralDetails.Native
                 if(o is DBText text){text.TextString=value;text.AdjustAlignment(db);}else if(o is MText mt)mt.Contents=value;
                 if(!o.HasFields)throw new InvalidOperationException("Mất FIELD khi cập nhật chữ #"+o.Handle);
                 ((Entity)o).RecordGraphicsModified(true);
+            }
             }
         }
         internal static List<ObjectId> Closure(Database db,Transaction tx,IEnumerable<ObjectId> input)
@@ -51,6 +53,7 @@ namespace StructuralDetails.Native
                     target.Insunits=source.Insunits;source.WblockCloneObjects(new ObjectIdCollection(ids.ToArray()),SymbolUtilityServices.GetBlockModelSpaceId(target),map,DuplicateRecordCloning.Replace,false);
                     Func<string,string> remap=h=>{if(string.IsNullOrEmpty(h))return h;var e=Resolve(source,tx,h)??throw new InvalidOperationException("Đối tượng vai trò đã mất.");if(!map.Contains(e.ObjectId))throw new InvalidOperationException("Vai trò không nằm trong cụm mẫu được chọn.");return map[e.ObjectId].Value.Handle.ToString();};
                     var t=StructuralDetails.Protocol.Json.Copy(spec);t.Recipe.GeometryRevision=2;t.Recipe.Title=remap(t.Recipe.Title);t.Recipe.Outline=remap(t.Recipe.Outline);t.Recipe.LeanOutline=remap(t.Recipe.LeanOutline);t.Recipe.CourseOutline=remap(t.Recipe.CourseOutline);t.Recipe.Note=remap(t.Recipe.Note);t.Recipe.Tag4=remap(t.Recipe.Tag4);t.Recipe.TopBars=t.Recipe.TopBars.Select(remap).ToList();t.Recipe.BottomBars=t.Recipe.BottomBars.Select(remap).ToList();t.Recipe.Dots=t.Recipe.Dots.Select(remap).ToList();t.Recipe.Rigid=t.Recipe.Rigid.Select(remap).ToList();t.Recipe.PadObjects=t.Recipe.PadObjects.ToDictionary(p=>p.Key,p=>remap(p.Value));
+                    if(t.Recipe.BeamAssembly!=null)foreach(var part in t.Recipe.BeamAssembly.Parts){part.Handles=part.Handles.Select(remap).ToList();part.Objects=part.Objects.ToDictionary(p=>p.Key,p=>remap(p.Value));}
                     using(var read=target.TransactionManager.StartTransaction()){var model=(BlockTableRecord)read.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(target),OpenMode.ForRead);Evaluate(target,read,model.Cast<ObjectId>());var title=Resolve(target,read,t.Recipe.Title) as BlockReference??throw new InvalidOperationException("Chọn block tên chi tiết có ATT DK.");t.Source["DK"]=MainSteelDiameter(title,read);t.Preview=Sketch(target,read,model.Cast<ObjectId>());read.Commit();}target.SaveAs(file,DwgVersion.AC1032);return t;
                 }
             }

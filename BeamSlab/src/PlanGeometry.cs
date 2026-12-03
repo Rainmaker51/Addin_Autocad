@@ -213,6 +213,7 @@ namespace BeamSlab
                 Add(island, best, false);
             }
             plan.Zones = next;
+            PlanAutomation.BottomSlabs(plan);
         }
 
         internal static void UpdateEnvelope(Plan plan)
@@ -286,6 +287,7 @@ namespace BeamSlab
 
         internal static List<Edge> Scene(Plan plan)
         {
+            PlanAutomation.BottomSlabs(plan);
             var members = Beams(plan);
             var zones = plan.Zones.Select(z => new { Zone = z, Shape = Path(z.Loops) }).ToList();
             var holes = Union(plan.Openings.Select(x => (Geometry)Path(x.Loops)));
@@ -371,17 +373,20 @@ namespace BeamSlab
             return output;
         }
 
-        internal static List<List<Trace>> HatchLoops(Zone zone)
+        internal static List<List<Trace>> HatchLoops(Zone zone,Plan plan=null)
         {
             if(zone.Kind!=ZoneKind.Opening)return zone.Loops;
             var edges=zone.Loops.FirstOrDefault();
             if(edges==null || edges.Count==0)return new List<List<Trace>>();
-            var edge=edges[Math.Max(0,Math.Min(zone.HatchEdge,edges.Count-1))];
-            var n=Trace.Normal(edge.B-edge.A)*Math.Max(1,zone.HatchWidth);
-            var band=Path(new[]{Ring(new[]{edge.A,edge.B,edge.B+n,edge.A+n})});
-            var other=Path(new[]{Ring(new[]{edge.A,edge.B,edge.B-n,edge.A-n})});
-            var area=Path(zone.Loops);
-            return Rings(Combine(area,Union(new[]{band,other}),GeometryCombineMode.Intersect));
+            var basis=plan==null?(X:new Vector(1,0),Y:new Vector(0,1)):BeamClassification.Basis(plan);
+            var points=edges.SelectMany(e=>new[]{e.A,e.B}).ToArray();
+            double X(Point p)=>Vector.Multiply(p-new Point(),basis.X);
+            double Y(Point p)=>Vector.Multiply(p-new Point(),basis.Y);
+            double x=points.Min(X),y=points.Min(Y),w=points.Max(X)-x,h=points.Max(Y)-y;
+            Point At(double u,double v)=>new Point()+basis.X*u+basis.Y*v;
+            double ix=Math.Min(Math.Max(1,zone.OpeningInsetX),w*.25),iy=Math.Min(Math.Max(1,zone.OpeningInsetY),h*.25);
+            var symbol=Path(new[]{Ring(new[]{At(x,y),At(x+w,y),At(x+ix,y+iy),At(x,y+h)})});
+            return Rings(Combine(Path(zone.Loops),symbol,GeometryCombineMode.Intersect));
         }
 
         internal static Point LabelPoint(Zone zone)

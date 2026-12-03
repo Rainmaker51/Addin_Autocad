@@ -22,6 +22,7 @@ namespace StructuralDetails.Protocol
     }
     internal sealed class Recipe
     {
+        public BeamAssemblyRecipe BeamAssembly {get;set;}
         public BeamDetailInput BeamExample {get;set;}
         public Dictionary<string,string> PadObjects {get;set;}=new Dictionary<string,string>();
         public string Kind {get;set;}="grid"; // fixed, grid, dynamic
@@ -61,7 +62,8 @@ namespace StructuralDetails.Protocol
             if(TemplateRole=="sized"&&(!ExactB||!ExactH||Fallback))throw new InvalidOperationException("Mẫu kích thước phải khớp B/H và không tự kéo.");
             if(!Guid.TryParseExact(Id,"N",out var id)||string.IsNullOrWhiteSpace(Name)||!new[]{"strip","beam","beam-slab","stair","brick","pad","slab","column","wall","other"}.Contains(Category)||string.IsNullOrWhiteSpace(Family)||!new[]{"center","edge","corner","any"}.Contains(Form))throw new InvalidOperationException("Nhập tên, nhóm, họ mẫu và dạng hợp lệ.");
             if(Source==null||Recipe==null||Preview==null||Preview.Count>30000||!new[]{"fixed","grid","dynamic","masonry","pad","beam-section","beam-line"}.Contains(Recipe.Kind))throw new InvalidOperationException("Dữ liệu mẫu không hợp lệ.");
-            if((Recipe.Kind=="beam-section"||Recipe.Kind=="beam-line")&&(Category!="beam-slab"||Recipe.GeometryRevision<4||!Recipe.PadObjects.ContainsKey("beam-core")))throw new InvalidOperationException("Mẫu dầm sàn chưa được hiệu chuẩn thân dầm/FIELD.");
+            if((Recipe.Kind=="beam-section"||Recipe.Kind=="beam-line")&&(Category!="beam-slab"||Recipe.GeometryRevision<4||Recipe.Kind=="beam-section"&&!Recipe.PadObjects.ContainsKey("beam-core")))throw new InvalidOperationException("Mẫu dầm sàn chưa được hiệu chuẩn thân dầm/FIELD.");
+            if(Recipe.Kind=="beam-line"&&Recipe.GeometryRevision>=5){if(Recipe.BeamAssembly==null)throw new InvalidOperationException("Thiếu bộ cụm mẫu dầm chính.");Recipe.BeamAssembly.Validate();}
             if(Recipe.Kind=="masonry"){if(Category!="brick"||Recipe.Masonry==null)throw new InvalidOperationException("Mẫu móng gạch thiếu bậc nguồn.");Recipe.Masonry.Validate();}
             if(Recipe.SteelTags==null||Recipe.SteelTags.Any(p=>string.IsNullOrWhiteSpace(p.Key)||!new[]{"top","bottom","stirrup","base"}.Contains(p.Value)))throw new InvalidOperationException("Vai trò tag thép của mẫu không hợp lệ.");
             if(new[]{MinH,MaxH,MinB,MaxB,BeamWidth}.Concat(Source.Values).Any(v=>double.IsNaN(v)||double.IsInfinity(v))||MinH<0||MaxH<=MinH||MinB<=0||MaxB<MinB||BeamWidth<0||!Source.ContainsKey("B")||!Source.ContainsKey("H")||Source["B"]<=0||Source["H"]<=0||!Source.ContainsKey("S")||Source["S"]<=0)throw new InvalidOperationException("Kiểm tra kích thước gốc, tỷ lệ và phạm vi B/H.");

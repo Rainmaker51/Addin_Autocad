@@ -38,7 +38,7 @@ public class NativeTests
                 }
                 count++;
             }
-            if(new BeamSpan{Length=4500}.Reinforcement!=1200||!new BeamSpan{Length=2500}.Through)throw new InvalidOperationException("Quarter/short span rules");
+            if(new BeamSpan{Length=4500}.Reinforcement!=1100||!new BeamSpan{Length=2500}.Through)throw new InvalidOperationException("Quarter/short span rules");
             File.WriteAllText(Path.Combine(root,"beam-producer-result.txt"),"PASS StructuralDetails native beam families: "+count+"; H525/DK20; FIELD save/reopen; quarter/short-span rules");
         }catch(System.Exception e){File.WriteAllText(Path.Combine(root,"beam-producer-result.txt"),"FAIL "+e);}
     }

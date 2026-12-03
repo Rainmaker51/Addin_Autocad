@@ -15,6 +15,7 @@ namespace BeamSlab
     public sealed class Tests
     {
         static int count;
+        static Plan wallFixture;
         internal static void Check(bool answer, string description)
         {
             if (!answer) throw new InvalidOperationException(description);
@@ -37,6 +38,8 @@ namespace BeamSlab
 
         static void Domain()
         {
+            Release090Checks.Domain();
+            Release0100Checks.Run();
             RevisionChecks();
             var presets=new Plan();
             var originalType=presets.Types.Single().Id;
@@ -149,6 +152,7 @@ namespace BeamSlab
 
         static void RevisionChecks()
         {
+            AutomationChecks();
             var plan=new Plan{Top=3900};
             var a=new Member{Code="D01",Route=LineAt(0,-1000,0,1000),Top=3900};
             var b=new Member{Code="D02",Route=LineAt(5000,-1000,5000,1000),Top=3900};
@@ -196,7 +200,7 @@ namespace BeamSlab
             Check(!cornerEdges.Any(e=>Math.Abs(e.Curve.A.X-4000)<.01 && Math.Abs(e.Curve.B.X-4000)<.01 && e.Curve.Length<120),"No residual capped end at L corner");
             var opening=new Zone{Kind=ZoneKind.Opening,Code="Ô THÔNG TẦNG",HatchWidth=150,Loops={PlanGeometry.Ring(new[]{new Point(0,0),new Point(4000,0),new Point(4000,3000),new Point(0,3000)})}};
             var hatch=PlanGeometry.Path(PlanGeometry.HatchLoops(opening));
-            Check(hatch.GetArea()<700000 && !hatch.FillContains(new Point(2000,1500)),"Opening hatch restricted to edge band");
+            Check(hatch.GetArea()<2000000 && !hatch.FillContains(new Point(2000,1500))&&hatch.FillContains(new Point(2000,20))&&hatch.FillContains(new Point(20,1500)),"Opening hatch follows two tapered sample sides");
             Check(Plan.Copy(opening).Code=="Ô THÔNG TẦNG","Custom opening label persists");
             var panel=new Panel(_=>{});var slab=Rectangle();PlanGeometry.Rebuild(slab);panel.Load(slab,new System.Collections.Generic.List<Plan>());
             panel.Selection.Add(slab.Zones[0].Id);panel.DeleteSelection();
@@ -211,6 +215,58 @@ namespace BeamSlab
             Check(target.Types.Last().Depth==700 && target.Beams[0].Depth==600,"Replace definition leaves drawn beam dimensions");
             library.Import(target,2);Check(target.Types.Count==3 && target.Types.Select(x=>x.Name).Distinct().Count()==3,"Import copy has unique type name and ID");
             Check(target.Types.Last().Steel=="4Ø20" && target.Types.Last().Template=="MC1","Type library preserves steel and template");
+        }
+
+        static void AutomationChecks()
+        {
+            SupportAndWallChecks();
+            var p=new Plan{Top=3900};
+            p.Beams.Add(new Member{Top=3900,Depth=300,Route=LineAt(0,0,4000,0)});
+            p.Beams.Add(new Member{Top=3900,Depth=500,Route=LineAt(0,3000,4000,3000)});
+            var slab=new Zone{Kind=ZoneKind.AtBeamBottom,Depth=120,Loops={PlanGeometry.Ring(new[]{new Point(0,110),new Point(4000,110),new Point(4000,2890),new Point(0,2890)})}};p.Zones.Add(slab);
+            PlanAutomation.BottomSlabs(p);Check(slab.Top==3720&&!slab.BottomLevelMissing,"Slab bottom follows shallow H300 boundary beam, not H500");
+            p.Beams[0].Depth=400;slab.Depth=150;PlanAutomation.BottomSlabs(p);Check(slab.Top==3650,"Bottom slab recomputes for beam and slab depth changes");
+            p.Beams.Clear();PlanAutomation.BottomSlabs(p);Check(slab.Top==3650&&slab.BottomLevelMissing,"Missing boundary support retains elevation and requests review");
+            var walls=new Plan{Top=3900};walls.WallLayers.Add("WALL");
+            walls.Beams.Add(new Member{Top=3900,Route=LineAt(0,-1000,0,1000)});walls.Beams.Add(new Member{Top=3900,Route=LineAt(5000,-1000,5000,1000)});
+            foreach(var y in new[]{-100.0,100.0}){walls.WallLines.Add(LineAt(100,y,2000,y));walls.WallLines.Add(LineAt(3000,y,4900,y));}
+            PlanAutomation.WallBeams(walls,walls.Types[0]);Check(walls.Beams.Count(b=>b.WallKey!=null)==1&&Math.Abs(walls.Beams.Last().Length-5000)<.01,"Wall beam runs through doorway to blocking beams");
+            var id=walls.Beams.Last().Id;PlanAutomation.WallBeams(walls,walls.Types[0]);Check(walls.Beams.Count==3&&walls.Beams.Last().Id==id,"Rerun wall layout preserves identity without duplicates");
+            walls.Beams.RemoveAll(b=>b.WallKey==null);PlanAutomation.WallBeams(walls,walls.Types[0]);Check(walls.Beams.Count==0&&walls.WallWarnings.Count>0,"Unresolved wall does not bridge arbitrary missing supports");
+            var parallel=new Plan();var shortBeam=new Member{Top=3900,Route=LineAt(0,0,1074,0)};parallel.Beams.Add(shortBeam);parallel.Beams.Add(new Member{Top=3900,Width=220,Route=LineAt(-5000,50,6000,50)});
+            Check(Math.Abs(BeamConnections.Length(parallel,new[]{shortBeam})-1074)<.01,"Parallel adjacent beam cannot extend short beam by metres");
+            var origin=PlanAutomation.GridOrigin(new[]{LineAt(8000,2000,0,2000),LineAt(3000,8000,3000,-1000),LineAt(8000,6000,0,6000),LineAt(7000,8000,7000,-1000)});
+            Check((origin-new Point(3000,2000)).Length<.01,"Insertion origin is lower left grid intersection, independent of endpoints");
+        }
+
+        static void SupportAndWallChecks()
+        {
+            var p=new Plan{Top=3900};var main=new Member{Code="D06",RoleOverride="Chính",Top=3900,Route=LineAt(0,-110,0,8110)};p.Beams.Add(main);
+            foreach(var y in new[]{0.0,1989,3000,8000})p.Axes.Add(LineAt(-2000,y,2000,y));
+            foreach(var y in new[]{0.0,3000,8000})p.Columns.Add(PlanGeometry.Ring(new[]{new Point(-150,y-150),new Point(150,y-150),new Point(150,y+150),new Point(-150,y+150)}));
+            p.Beams.Add(new Member{Top=3900,RoleOverride="Phụ",Route=LineAt(-1000,1989,1000,1989)});
+            var detail=BeamExportData.Main(p,main.Group,220);
+            Check(detail.Spans.Count==2&&detail.Spans[0].Length==3000&&detail.Spans[1].Length==5000,"D06 uses only three actual columns, not axis/secondary crossing at 1989");
+            Check(detail.Spans.All(s=>s.LeftSupport==300&&s.RightSupport==300),"Column footprint supplies actual support width instead of 220 default");
+            p.Columns.Clear();var blocked=false;try{BeamExportData.Main(p,main.Group,220);}catch(InvalidOperationException){blocked=true;}Check(blocked,"Axis intersections alone cannot fabricate support columns");
+            var outlines=PlanGeometry.Ring(new[]{new Point(-150,-250),new Point(150,-250),new Point(150,250),new Point(-150,250)});
+            var columns=ColumnGeometry.Footprints(outlines.Concat(outlines));Check(columns.Count==1,"Duplicate outline segments produce one column footprint");
+            var cut=ColumnGeometry.Cut(columns[0],new Point(0,0),new Vector(0,1));Check(Math.Abs(cut.Item2-cut.Item1-500)<.01,"Column cut measures section along beam direction");
+            // Match the user's red layout: D09 crosses B and the stair area; D08 stops on the lower wall beam.
+            var walls=new Plan{Top=3900};walls.WallLayers.Add("WALL");
+            foreach(var y in new[]{0.0,4680,6280})walls.Beams.Add(new Member{Top=3900,RoleOverride="Chính",Route=LineAt(0,y,13990,y)});
+            foreach(var x in new[]{0.0,4500,9220,13990})walls.Beams.Add(new Member{Top=3900,RoleOverride="Chính",Route=LineAt(x,0,x,6280)});
+            void Wall(double x,double y,double a,double b){var line=LineAt(x,y,a,b);var n=Trace.Normal(line.B-line.A)*100;walls.WallLines.Add(new Trace{A=line.A+n,B=line.B+n});walls.WallLines.Add(new Trace{A=line.A-n,B=line.B-n});}
+            Wall(7000,2800,7000,6170);Wall(10800,1600,10800,6170);Wall(7000,2800,10800,2800);Wall(9330,1600,12600,1600);Wall(12200,110,12200,1600);
+            PlanAutomation.WallBeams(walls,walls.Types[0]);var generated=walls.Beams.Where(b=>b.WallKey!=null).ToArray();
+            Check(generated.Length==5,"Five wall routes are resolved together, including wall-on-wall support");
+            Check(generated.Any(b=>Math.Abs(b.Route.A.X-7000)<1&&Math.Abs(b.Route.A.Y)<1&&Math.Abs(b.Route.B.Y-6280)<1),"D09 extends continuously C to A across intermediate B");
+            Check(generated.Any(b=>Math.Abs(b.Route.A.X-10800)<1&&Math.Abs(b.Route.A.Y-1600)<1&&Math.Abs(b.Route.B.Y-6280)<1),"D08 ends at lower horizontal wall beam, not A/B");
+            Check(generated.Any(b=>Math.Abs(b.Route.A.X-7000)<1&&Math.Abs(b.Route.B.X-10800)<1&&Math.Abs(b.Route.A.Y-2800)<1),"Middle wall beam connects the two vertical wall beams across D06");
+            Check(generated.Any(b=>Math.Abs(b.Route.A.X-9220)<1&&Math.Abs(b.Route.B.X-13990)<1&&Math.Abs(b.Route.A.Y-1600)<1),"Lower wall beam reaches both main supports through doorway gap");
+            foreach(var y in new[]{0.0,4680,6280})walls.Axes.Add(LineAt(-1500,y,15000,y));foreach(var x in new[]{0.0,4500,9220,13990})walls.Axes.Add(LineAt(x,-1000,x,7300));
+            foreach(var y in new[]{0.0,4680,6280})foreach(var x in new[]{0.0,4500,9220,13990})walls.Columns.Add(PlanGeometry.Ring(new[]{new Point(x-150,y-250),new Point(x+150,y-250),new Point(x+150,y+250),new Point(x-150,y+250)}));
+            PlanGeometry.Rebuild(walls);wallFixture=Plan.Copy(walls);
         }
 
         static void Layout(string render = null)
@@ -290,6 +346,7 @@ namespace BeamSlab
             }
             if(render!=null)
             {
+                if(wallFixture!=null){var wallPanel=new Panel(_=>{});wallPanel.Load(wallFixture,new System.Collections.Generic.List<Plan>());var file=Path.Combine(Path.GetDirectoryName(render),"wall-layout.png");ReviewFixtures.Save(wallPanel,file,1500,940);wallPanel.Preview.Fit();ReviewFixtures.Save(wallPanel,file,1500,940);}
                 ReviewFixtures.Render(Path.GetDirectoryName(render),panel.Resources);
                 var tabs=FindTab(panel);tabs.SelectedIndex=1;
                 ReviewFixtures.Save(panel,Path.Combine(Path.GetDirectoryName(render),"type-manager.png"),1260,1020);
@@ -353,6 +410,13 @@ namespace BeamSlab
                     var replacement=(DBText)tx.GetObject(Drawing.Resolve(db,reloaded.Annotations.Single(o=>o.Key==labelKey).Handle),OpenMode.ForRead);
                     Check(replacement.Position.DistanceTo(dragged)<.001 && Math.Abs(replacement.Rotation-.4)<1e-8 &&
                         replacement.Height==210,"Reapply preserves dragged label and formatting");
+                    var hatchId=btr.Cast<ObjectId>().First(e=>tx.GetObject(e,OpenMode.ForRead) is Hatch);
+                    var manualHatch=(Hatch)tx.GetObject(hatchId,OpenMode.ForWrite);manualHatch.PatternScale=57;manualHatch.PatternAngle=.3;manualHatch.EvaluateHatch(true);
+                    var extra=new Line(new Point3d(200,200,0),new Point3d(300,300,0));btr.UpgradeOpen();btr.AppendEntity(extra);tx.AddNewlyCreatedDBObject(extra,true);var extraId=extra.ObjectId;
+                    Drawing.Apply(db,tx,reloaded,false,FixtureAssets(db,tx));
+                    Check(!hatchId.IsErased&&((Hatch)tx.GetObject(hatchId,OpenMode.ForRead)).PatternScale==57&&!extraId.IsErased,"Manual hatch and added presentation do not break Apply");
+                    Drawing.Apply(db,tx,reloaded,true,FixtureAssets(db,tx));
+                    Check(hatchId.IsErased&&extraId.IsErased,"Restore discards hatch edits and additions inside generated block");
                     reloaded.ShowBeamLabels=false;reloaded.ShowSlabLabels=false;reloaded.ShowOpeningLabels=false;
                     reloaded.ShowHatches=false;reloaded.ShowCenters=false;reloaded.ShowTable=true;
                     Drawing.Apply(db, tx, reloaded, false, FixtureAssets(db, tx));
@@ -438,7 +502,7 @@ namespace BeamSlab
             catch (System.Exception ex) { File.WriteAllText(report, "FAIL " + ex); }
         }
 
-        static CadResources FixtureAssets(Database db, Transaction tx)
+        internal static CadResources FixtureAssets(Database db, Transaction tx)
         {
             var assets = new CadResources();
             foreach (var role in CadResources.Roles.Where(r => r.Kind == "layers")) assets.Symbols[role.Role] = db.LayerZero;
@@ -482,6 +546,15 @@ namespace BeamSlab
             blocked=false;
             try{Drawing.VerifySources(db,tx,source);}catch(InvalidOperationException){blocked=true;}
             Check(blocked,"Detect geometry edited inside block");
+
+            var columnDef=new BlockTableRecord{Name="BS_TEST_COLUMN_"+Guid.NewGuid().ToString("N")};blocks.Add(columnDef);tx.AddNewlyCreatedDBObject(columnDef,true);
+            var columnOutline=new Polyline();columnOutline.AddVertexAt(0,new Point2d(-150,-250),0,0,0);columnOutline.AddVertexAt(1,new Point2d(150,-250),0,0,0);columnOutline.AddVertexAt(2,new Point2d(150,250),0,0,0);columnOutline.AddVertexAt(3,new Point2d(-150,250),0,0,0);columnOutline.Closed=true;columnDef.AppendEntity(columnOutline);tx.AddNewlyCreatedDBObject(columnOutline,true);
+            var columnRef=new BlockReference(new Point3d(1100,2200,0),columnDef.ObjectId){Rotation=.35};model.AppendEntity(columnRef);tx.AddNewlyCreatedDBObject(columnRef,true);
+            var columnCurves=new System.Collections.Generic.List<(string Layer,Trace Curve)>();Drawing.ReadNested(columnRef,tx,Matrix3d.Identity,null,columnCurves);
+            var footprint=ColumnGeometry.Footprints(columnCurves.Select(c=>c.Curve));Check(footprint.Count==1&&Math.Abs(PlanGeometry.Path(footprint).GetArea()-150000)<1,"Read true column outline from rotated CAD block: count="+footprint.Count+" area="+PlanGeometry.Path(footprint).GetArea()+" curves="+columnCurves.Count);
+            var columnPlan=new Plan();columnPlan.ColumnSources.Add(columnRef.Handle.ToString());columnPlan.SourceSignatures[columnRef.Handle.ToString()]=Drawing.SourceSignature(columnRef,tx);columnOutline.SetPointAt(0,new Point2d(-160,-250));
+            blocked=false;try{Drawing.VerifySources(db,tx,columnPlan);}catch(InvalidOperationException){blocked=true;}Check(blocked,"Changed column source requires refresh before exporting dependent geometry");
+            using(var circle=new Circle(new Point3d(0,0,0),Vector3d.ZAxis,250)){var rings=ColumnGeometry.Footprints(Drawing.Curves(circle,Matrix3d.Identity));Check(rings.Count==1&&Math.Abs(PlanGeometry.Path(rings).GetArea()-Math.PI*250*250)<100,"Read circular column section");}
 
             var members=new JObject();
             void Axis(double x1,double y1,double x2,double y2)

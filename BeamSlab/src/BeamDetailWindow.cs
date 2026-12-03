@@ -56,7 +56,7 @@ namespace BeamSlab
    var layout=new DockPanel{Margin=new Thickness(12),Background=Background};Content=layout;
    var header=new StackPanel();DockPanel.SetDock(header,Dock.Top);layout.Children.Add(header);
    header.Children.Add(new TextBlock{Text="Xuất chi tiết dầm từ kho kết cấu",FontSize=20});
-   header.Children.Add(new TextBlock{Text="Chính: chi tiết dọc · Phụ: một mặt cắt đại diện · Bấm hình để chọn dạng · DK dùng chung",Margin=new Thickness(0,5,0,6)});
+   header.Children.Add(new TextBlock{Text="Chính: chi tiết toàn dầm, tai theo mẫu, đai a150/a200 · Phụ: mặt cắt, bấm hình chọn tai block mẫu · DK dùng chung",Margin=new Thickness(0,5,0,6)});
    try{root.Text=Settings.Root??Store.ConfiguredRoot();}catch{root.Text=Settings.Root??"";}header.Children.Add(root);
    var commands=new WrapPanel();header.Children.Add(commands);
    void Button(System.Windows.Controls.Panel target,string label,Action action){var b=new Button{Content=label,Margin=new Thickness(2)};b.Click+=(s,e)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};target.Children.Add(b);}
@@ -74,16 +74,16 @@ namespace BeamSlab
    table.Columns.Add(new DataGridCheckBoxColumn{Header="Xuất",Binding=new Binding("Export"),Width=42});
    void Col(string label,string property,double width,bool readOnly=false)=>table.Columns.Add(new DataGridTextColumn{Header=label,Binding=new Binding(property){Mode=BindingMode.TwoWay},Width=width,IsReadOnly=readOnly});
    Col("Mã","Code",75,true);Col("Loại dầm","Role",75,true);
-   table.Columns.Add(new DataGridComboBoxColumn{Header="Cách xuất",ItemsSource=new[]{"Mặt cắt","Chi tiết dọc"},SelectedItemBinding=new Binding("Mode"){Mode=BindingMode.TwoWay},Width=110});
+   Col("Cách xuất","Mode",110,true);
    var factory=new FrameworkElementFactory(typeof(SectionChoiceButton));table.Columns.Add(new DataGridTemplateColumn{Header="Dạng mặt cắt",CellTemplate=new DataTemplate{VisualTree=factory},Width=80});
-   Col("B","B",55,true);Col("H","H",55,true);Col("L (mm)","Length",85,true);Col("Cốt","Level",70,true);Col("DK","Diameter",55);Col("Đai gối","Dense",70);Col("Đai giữa","Normal",70);Col("Gối mặc định","Support",90);Col("Vươn tai","Wing",75);Col("Mẫu / kiểm tra","Status",250,true);
-   foreach(var group in BeamRoles.Ordered(plan))
+   Col("B","B",55,true);Col("H","H",55,true);Col("L (mm)","Length",85,true);Col("Cốt","Level",70,true);Col("DK","Diameter",55);Col("Gối mặc định","Support",90);Col("Mẫu / kiểm tra","Status",250,true);
+   foreach(var group in BeamRoles.Ordered(plan).GroupBy(g=>g.First().Code).Select(g=>g.First()))
    {
     var b=group.First();var sections=BeamSection.Read(plan,group.Key);var section=sections.OrderByDescending(s=>s.Coverage).FirstOrDefault()??new BeamSection{Width=b.Width,Height=b.Depth,Top=b.Top};
     Settings.Overrides.TryGetValue(group.Key,out var saved);if(saved?.Representative!=null)section=sections.FirstOrDefault(s=>s.Signature==saved.Representative)??section;string role=BeamRoles.Role(plan,b);
-    var row=new BeamExportRow{Group=group.Key,Code=b.Code,Role=role,Mode=saved?.Mode??(role=="Chính"?"Chi tiết dọc":"Mặt cắt"),B=section.Width,H=section.Height,Length=BeamConnections.Length(plan,group),Level=section.Top,
-     Section=section,Form=saved?.Form??BeamExportData.Form(section),Flipped=saved?.Flipped??false,Diameter=saved?.Diameter??18,Dense=saved?.Dense??150,Normal=saved?.Normal??200,Support=saved?.Support??220,Wing=saved?.WingWidth??200,TemplateId=saved?.TemplateId,Revision=saved?.Revision,
-     Export=panel.Selection.Count==0||group.Any(m=>panel.Selection.Contains(m.Id))};row.Choose=ChooseSection;rows.Add(row);
+    var row=new BeamExportRow{Group=group.Key,Code=b.Code,Role=role,Mode=role=="Chính"?"Chi tiết dọc":"Mặt cắt",B=section.Width,H=section.Height,Length=BeamConnections.Length(plan,group),Level=section.Top,
+     Section=section,Form=role=="Chính"?1:saved?.Form??BeamExportData.Form(section),Flipped=saved?.Flipped??false,Diameter=b.Diameter??saved?.Diameter??(role=="Chính"?20:18),Dense=saved?.Dense??150,Normal=saved?.Normal??200,Support=saved?.Support??220,Wing=saved?.WingWidth??200,TemplateId=saved?.TemplateId,Revision=saved?.Revision,
+     Export=panel.Selection.Count==0||plan.Beams.Any(m=>m.Code==b.Code&&panel.Selection.Contains(m.Id))};row.Choose=ChooseSection;rows.Add(row);
    }
    table.ItemsSource=rows;ReadLibrary();
    export.Click+=async(s,e)=>
@@ -99,21 +99,26 @@ namespace BeamSlab
     finally{running=false;header.IsEnabled=table.IsEnabled=export.IsEnabled=true;cancel.Content="Đóng";}
    };
   }
-  readonly Dictionary<string,List<BeamSpan>> editedSpans=new Dictionary<string,List<BeamSpan>>();
+  readonly Dictionary<string,List<BeamSpan>> editedSpans=new Dictionary<string,List<BeamSpan>>();readonly Dictionary<string,Tuple<double,double>> cantilevers=new Dictionary<string,Tuple<double,double>>();
   void EditSpans(BeamExportRow row)
   {
    if(row==null)throw new InvalidOperationException("Chọn một dòng dầm.");
-   var spans=editedSpans.TryGetValue(row.Group,out var existing)?Plan.Copy(existing):BeamExportData.Spans(plan,row.Group,row.Support);
+   if(row.Role!="Chính")throw new InvalidOperationException("Dầm phụ chỉ xuất mặt cắt ngang.");
+   var original=BeamExportData.Main(plan,row.Group,row.Support);var spans=editedSpans.TryGetValue(row.Group,out var existing)?Plan.Copy(existing):original.Spans;
    var grid=new DataGrid{ItemsSource=spans,AutoGenerateColumns=false,CanUserAddRows=true,MinHeight=220};
    foreach(var c in new[]{("Nhịp tim–tim","Length"),("Gối trái","LeftSupport"),("Gối phải","RightSupport"),("Trục trái","LeftAxis"),("Trục phải","RightAxis"),("B","B"),("H","H"),("Cốt","Level")})grid.Columns.Add(new DataGridTextColumn{Header=c.Item1,Binding=new Binding(c.Item2){Mode=BindingMode.TwoWay},Width=90});
-   var form=new StackPanel{Margin=new Thickness(10)};form.Children.Add(new TextBlock{Text="Gia cường và vùng đai gối: L/4 làm tròn lên 100, đo từ tim gối. Nhịp <3000 chạy suốt.",TextWrapping=TextWrapping.Wrap});form.Children.Add(grid);
+   var kinds=new[]{new KeyValuePair<BeamSupportKind,string>(BeamSupportKind.Column,"Cột"),new KeyValuePair<BeamSupportKind,string>(BeamSupportKind.Beam,"Dầm đỡ")};
+   foreach(var side in new[]{Tuple.Create("Loại gối trái","LeftKind"),Tuple.Create("Loại gối phải","RightKind")})grid.Columns.Add(new DataGridComboBoxColumn{Header=side.Item1,ItemsSource=kinds,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValueBinding=new Binding(side.Item2){Mode=BindingMode.TwoWay},Width=105});
+   var form=new StackPanel{Margin=new Thickness(10)};form.Children.Add(new TextBlock{Text="Chỉ gối cột tạo gia cường/đai L thông thủy/4 làm tròn lên 100, đo từ mép cột. Gối dầm đỡ không tạo L/4 và không vẽ nét cột. Nhịp tim–tim <3000 dùng a150. Cột lấy từ layer cột; không tự suy ra từ giao trục.",TextWrapping=TextWrapping.Wrap});form.Children.Add(grid);
+   var savedCantilevers=cantilevers.TryGetValue(row.Group,out var savedC)?savedC:Tuple.Create(original.LeftCantilever,original.RightCantilever);var leftC=new TextBox{Text=savedCantilevers.Item1.ToString(System.Globalization.CultureInfo.InvariantCulture)};var rightC=new TextBox{Text=savedCantilevers.Item2.ToString(System.Globalization.CultureInfo.InvariantCulture)};form.Children.Add(new TextBlock{Text="Công xôn trái (mm, 0 = không có)"});form.Children.Add(leftC);form.Children.Add(new TextBlock{Text="Công xôn phải (mm, 0 = không có)"});form.Children.Add(rightC);
    var error=new TextBlock{TextWrapping=TextWrapping.Wrap};form.Children.Add(error);var ok=new Button{Content="Lưu nhịp / gối"};form.Children.Add(ok);
    var win=new Window{Title="Nhịp / gối · "+row.Code,Width=850,SizeToContent=SizeToContent.Height,Content=form,Resources=Resources,Background=Background,Foreground=Foreground};
-   ok.Click+=(s,e)=>{try{if(!grid.CommitEdit(DataGridEditingUnit.Cell,true)||!grid.CommitEdit(DataGridEditingUnit.Row,true))return;new BeamDetailInput{Longitudinal=true,Spans=spans}.Validate();editedSpans[row.Group]=spans;row.Length=spans.Sum(x=>x.Length)+(spans.First().LeftSupport+spans.Last().RightSupport)/2;table.Items.Refresh();win.Close();}catch(Exception ex){error.Text=ex.Message;}};
+   ok.Click+=(s,e)=>{try{if(!grid.CommitEdit(DataGridEditingUnit.Cell,true)||!grid.CommitEdit(DataGridEditingUnit.Row,true))return;var check=new BeamDetailInput{Longitudinal=true,Spans=spans,LeftCantilever=double.Parse(leftC.Text,System.Globalization.CultureInfo.InvariantCulture),RightCantilever=double.Parse(rightC.Text,System.Globalization.CultureInfo.InvariantCulture)};check.Validate();editedSpans[row.Group]=spans;cantilevers[row.Group]=Tuple.Create(check.LeftCantilever,check.RightCantilever);row.Length=spans.Sum(x=>x.Length)+(check.LeftCantilever>0?check.LeftCantilever:spans.First().LeftSupport/2)+(check.RightCantilever>0?check.RightCantilever:spans.Last().RightSupport/2);table.Items.Refresh();win.Close();}catch(Exception ex){error.Text=ex.Message;}};
    Autodesk.AutoCAD.ApplicationServices.Core.Application.ShowModalWindow(win);
   }
   void ChooseSection(BeamExportRow row)
   {
+   if(row.Role=="Chính"){status.Text="Dầm chính giữ nguyên tai sàn của mẫu; mặt cắt tự chọn theo số hiệu gia cường.";return;}
    var form=new StackPanel{Margin=new Thickness(8)};var choices=new WrapPanel();form.Children.Add(choices);
    var preview=new SectionSketch{Height=160,Width=290};form.Children.Add(preview);
    var win=new Window{Title="Chọn mặt cắt đại diện · "+row.Code,Width=520,SizeToContent=SizeToContent.Height,Content=form,Resources=Resources,Background=Background,Foreground=Foreground};
@@ -139,23 +144,29 @@ namespace BeamSlab
     LeftLevel=s.LeftTop,RightLevel=s.RightTop,LeftDepth=s.LeftDepth??plan.SlabDepth,RightDepth=s.RightDepth??plan.SlabDepth,WingWidth=r.Wing,DenseSpacing=r.Dense,NormalSpacing=r.Normal};
    if(r.Form!=BeamExportData.Form(s))BeamExportData.SetForm(input,r.Form,r.Level,r.H);
    if(r.Flipped){var z=input.LeftLevel;input.LeftLevel=input.RightLevel;input.RightLevel=z;var d=input.LeftDepth;input.LeftDepth=input.RightDepth;input.RightDepth=d;}
-   if(input.Longitudinal)input.Spans=editedSpans.TryGetValue(r.Group,out var spans)?Plan.Copy(spans):BeamExportData.Spans(plan,r.Group,r.Support);
+   if(input.Longitudinal){var original=BeamExportData.Main(plan,r.Group,r.Support);input.Spans=editedSpans.TryGetValue(r.Group,out var spans)?Plan.Copy(spans):original.Spans;var c=cantilevers.TryGetValue(r.Group,out var saved)?saved:Tuple.Create(original.LeftCantilever,original.RightCantilever);input.LeftCantilever=c.Item1;input.RightCantilever=c.Item2;input.DenseSpacing=150;input.NormalSpacing=200;}
    return input;
   }
   Store Open(){var store=new Store(root.Text);var snapshot=store.Read();if(Settings.LibraryId!=null&&Settings.Root==root.Text&&Settings.LibraryId!=snapshot.LibraryId)throw new InvalidOperationException("Thư mục đã trỏ sang kho khác.");return store;}
-  Match Match(Store store,Catalog snapshot,BeamExportRow r)=>store.Select(snapshot,new Query{Category="beam-slab",Family=r.Mode=="Chi tiết dọc"?"beam-slab-line":"beam-slab-section",Form="any",B=r.B,H=r.H,BD=r.B,TemplateId=r.TemplateId,Revision=r.Revision});
+  Match Match(Store store,Catalog snapshot,BeamExportRow r)
+  {
+   if(r.TemplateId!=null&&!snapshot.Items.Any(t=>t.Id==r.TemplateId&&(!r.Revision.HasValue||t.Revision==r.Revision)&&t.Recipe.GeometryRevision>=6)){r.TemplateId=null;r.Revision=null;}
+   var compatible=Plan.Copy(snapshot);compatible.Items=compatible.Items.Where(t=>t.Category!="beam-slab"||t.Recipe.GeometryRevision>=6&&(r.Role!="Chính"||t.Recipe.BeamAssembly!=null)).ToList();
+   if(r.Role=="Chính"&&!compatible.Items.Any(t=>t.Family=="beam-slab-line"))throw new InvalidOperationException("Nạp mẫu dầm chính đầy đủ bằng StructuralDetails 0.6.0 trước khi xuất.");
+   return store.Select(compatible,new Query{Category="beam-slab",Family=r.Role=="Chính"?"beam-slab-line":"beam-slab-section",Form="any",B=r.B,H=r.H,BD=r.B,TemplateId=r.TemplateId,Revision=r.Revision});
+  }
   void ReadLibrary()
   {
    try
    {
-    var store=Open();var snapshot=store.Read();foreach(var row in rows)try{var hit=Match(store,snapshot,row);Input(row).Validate();row.Status=hit.Template.Code+" r"+hit.Template.Revision+" · "+hit.Status;if(!Settings.Overrides.ContainsKey(row.Group))row.Diameter=hit.Template.MainSteelDiameter();}catch(Exception ex){row.Status=ex.Message;}
+    var store=Open();var snapshot=store.Read();foreach(var row in rows)try{var hit=Match(store,snapshot,row);Input(row).Validate();row.Status=hit.Template.Code+" r"+hit.Template.Revision+" · "+hit.Status;}catch(Exception ex){row.Status=ex.Message;}
     status.Text="Đã đọc kho · "+snapshot.LibraryId;table.Items.Refresh();
    }catch(Exception ex){status.Text=ex.Message;}
   }
   void ChooseTemplate(BeamExportRow row)
   {
    if(row==null)throw new InvalidOperationException("Chọn một dòng.");var store=Open();var snapshot=store.Read();
-   var choices=snapshot.Items.GroupBy(t=>t.Id).Select(g=>g.OrderByDescending(t=>t.Revision).First()).Where(t=>!t.Retired&&t.Family==(row.Mode=="Chi tiết dọc"?"beam-slab-line":"beam-slab-section")&&Math.Abs(t.BeamWidth-row.B)<.01).ToList();
+   var choices=snapshot.Items.GroupBy(t=>t.Id).Select(g=>g.OrderByDescending(t=>t.Revision).First()).Where(t=>!t.Retired&&(t.Recipe.GeometryRevision>=6&&(row.Role!="Chính"||t.Recipe.BeamAssembly!=null))&&t.Family==(row.Mode=="Chi tiết dọc"?"beam-slab-line":"beam-slab-section")&&Math.Abs(t.BeamWidth-row.B)<.01).ToList();
    var pick=new ListBox{ItemsSource=choices,DisplayMemberPath="Name",MinHeight=180};var form=new StackPanel{Margin=new Thickness(10)};form.Children.Add(pick);var ok=new Button{Content="Chọn mẫu"};form.Children.Add(ok);
    var win=new Window{Title="Mẫu trong kho",Width=480,SizeToContent=SizeToContent.Height,Resources=Resources,Background=Background,Foreground=Foreground,Content=form};ok.Click+=(s,e)=>{if(pick.SelectedItem is Template t){row.TemplateId=t.Id;row.Revision=t.Revision;win.Close();}};
    Autodesk.AutoCAD.ApplicationServices.Core.Application.ShowModalWindow(win);ReadLibrary();
@@ -170,10 +181,11 @@ namespace BeamSlab
     if(members.Select(b=>new{b.Width,b.Depth,b.Top}).Distinct().Count()>1&&r.Mode=="Mặt cắt")
      if(MessageBox.Show(r.Code+": dầm đổi tiết diện/cốt dọc tuyến. Xác nhận dùng một mặt cắt đại diện đã chọn?","Mặt cắt đại diện",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)throw new OperationCanceledException("Chưa xác nhận mặt cắt đại diện.");
     var hit=Match(store,snapshot,r);var input=Input(r);input.Validate();
-    if(input.Longitudinal)r.Length=input.Spans.Sum(s=>s.Length)+(input.Spans.First().LeftSupport+input.Spans.Last().RightSupport)/2;
-    var values=new Dictionary<string,double>(hit.Template.Source){["B"]=r.B,["BD"]=r.B,["H"]=r.H,["L"]=r.Length,["LEVEL"]=r.Level,["DK"]=r.Diameter,["Q"]=1,["A"]=r.Dense};
+    if(input.Longitudinal){var layout=BeamAssemblyLayout.Create(input,r.Diameter);r.Length=layout.End-layout.Start;}
+    var values=new Dictionary<string,double>(hit.Template.Source){["B"]=r.B,["BD"]=r.B,["H"]=r.H,["L"]=r.Length,["LEVEL"]=r.Level,["DK"]=r.Diameter,["Q"]=plan.Beams.Where(b=>b.Code==r.Code).Select(b=>b.Group).Distinct().Count(),["A"]=r.Dense};
     jobs.Add(new Job{Name="CT-"+(jobs.Count+1).ToString("000"),Code=r.Code,Asset=store.InRoot(hit.Template.Asset),AssetHash=hit.Template.AssetHash,Template=WorkerTemplate(store,hit.Template),Values=values,Beam=input});
     Settings.Overrides[r.Group]=new BeamDetailOverride{TemplateId=hit.Template.Id,Revision=hit.Template.Revision,Form=r.Form,Representative=r.Section.Signature,Flipped=r.Flipped,Diameter=r.Diameter,Dense=r.Dense,Normal=r.Normal,Support=r.Support,WingWidth=r.Wing,Mode=r.Mode};
+    foreach(var group in plan.Beams.Where(b=>b.Code==r.Code).Select(b=>b.Group).Distinct())Settings.Overrides[group]=Plan.Copy(Settings.Overrides[r.Group]);
    }
    if(jobs.Count==0)throw new InvalidOperationException("Chọn ít nhất một dầm.");Settings.Root=root.Text;Settings.LibraryId=snapshot.LibraryId;return jobs;
   }
