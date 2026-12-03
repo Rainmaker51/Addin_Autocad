@@ -1,3 +1,7 @@
 bin/
 obj/
 
+# Local CAD test runs and generated previews.
+/.tools/test-runs/
+/.tools/previews/
+
