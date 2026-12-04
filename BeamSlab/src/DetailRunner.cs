@@ -35,11 +35,38 @@ namespace BeamSlab
    var target=Path.GetFullPath(run);if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(target,"owner.json")))return;
    try{Directory.Delete(target,true);}catch(IOException){}catch(UnauthorizedAccessException){}
   }
-  internal static string SaveDrawings(IList<Job> jobs,string directory,string parent)
+  internal static string SaveSingle(IList<Job> jobs,string directory,string filename,BeamExportSettings settings,Func<Autodesk.AutoCAD.DatabaseServices.Database,Autodesk.AutoCAD.DatabaseServices.Transaction,Autodesk.AutoCAD.DatabaseServices.ObjectId> testHiddenLayer=null)
   {
-   var target=Path.Combine(Path.GetFullPath(parent),"Chi-tiet-dam-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(target);
-   foreach(var job in jobs){string code=new string((job.Code??"Dam").Where(c=>!Path.GetInvalidFileNameChars().Contains(c)).ToArray());File.Copy(Path.Combine(directory,job.Name+".dwg"),Path.Combine(target,job.Name+"-"+code+".dwg"),false);}
-   return target;
+   if(jobs.Count==0)throw new InvalidOperationException("Chưa có chi tiết để xuất.");
+   var target=Path.GetFullPath(filename);if(Path.GetExtension(target).ToLowerInvariant()!=".dwg")throw new InvalidOperationException("Chọn file DWG.");
+   if(jobs.Any(j=>string.Equals(Path.GetFullPath(Path.Combine(directory,j.Name+".dwg")),target,StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException("Không ghi đè file chi tiết nguồn.");
+   var temporary=Path.Combine(Path.GetDirectoryName(target),".bs-export-"+Guid.NewGuid().ToString("N")+".dwg");
+   var previous=Autodesk.AutoCAD.DatabaseServices.HostApplicationServices.WorkingDatabase;
+   try
+   {
+    using(var db=new Autodesk.AutoCAD.DatabaseServices.Database(true,true))
+    {
+     Autodesk.AutoCAD.DatabaseServices.HostApplicationServices.WorkingDatabase=db;
+     try
+     {
+     db.Insunits=Autodesk.AutoCAD.DatabaseServices.UnitsValue.Millimeters;
+     using(var seed=new Autodesk.AutoCAD.DatabaseServices.Database(false,true))
+     {
+      seed.ReadDwgFile(Path.Combine(directory,jobs[0].Name+".dwg"),Autodesk.AutoCAD.DatabaseServices.FileOpenMode.OpenForReadAndAllShare,false,null);seed.CloseInput(true);
+      StructuralDetails.Native.ResourceNames.SeedExport(seed,db);
+     }
+     if(settings.Frame.Enabled)DetailFrames.Insert(db,settings.Frame,jobs,directory,Autodesk.AutoCAD.Geometry.Point3d.Origin,testHiddenLayer,true);
+     else StructuralDetails.Native.BeamDetailPlacement.Insert(db,jobs,directory,Autodesk.AutoCAD.Geometry.Point3d.Origin,settings.Gap,false);
+     db.SaveAs(temporary,Autodesk.AutoCAD.DatabaseServices.DwgVersion.AC1032);
+     }
+     finally{Autodesk.AutoCAD.DatabaseServices.HostApplicationServices.WorkingDatabase=previous;}
+    }
+    using(var verify=new Autodesk.AutoCAD.DatabaseServices.Database(false,true))
+    {verify.ReadDwgFile(temporary,Autodesk.AutoCAD.DatabaseServices.FileOpenMode.OpenForReadAndAllShare,false,null);verify.CloseInput(true);}
+    if(File.Exists(target))File.Replace(temporary,target,null);else File.Move(temporary,target);
+    return target;
+   }
+   finally{Autodesk.AutoCAD.DatabaseServices.HostApplicationServices.WorkingDatabase=previous;if(File.Exists(temporary))File.Delete(temporary);}
   }
  }
 }

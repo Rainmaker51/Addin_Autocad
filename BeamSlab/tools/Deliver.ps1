@@ -34,10 +34,14 @@ $validation=Join-Path $stage 'validation'
 New-Item -ItemType Directory -Path $package,$validation | Out-Null
 Copy-Item -LiteralPath $dll -Destination $package
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination (Join-Path $stage 'NOTES.md')
-foreach($name in @('native-result.txt','palette.png','output.dwg')){
+foreach($name in @('native-result.txt','palette.png','output.dwg','opening-apply.dwg')){
     Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation
 }
+Copy-Item -LiteralPath (Join-Path $project ('docs/RELEASE-'+$version+'.md')) -Destination (Join-Path $stage 'RELEASE.md')
 if(Test-Path -LiteralPath (Join-Path $run 'display.png')){Copy-Item -LiteralPath (Join-Path $run 'display.png') -Destination $validation}
+if(Test-Path -LiteralPath (Join-Path $run 'layout-fixed.png')){Copy-Item -LiteralPath (Join-Path $run 'layout-fixed.png') -Destination $validation}
+if(Test-Path -LiteralPath (Join-Path $run 'layout-validation.json')){Copy-Item -LiteralPath (Join-Path $run 'layout-validation.json') -Destination $validation}
+foreach($name in @('names-validation.json','names-preserved.dwg','names-frame-preserved.dwg','actual-names-preserved.dwg')){if(Test-Path -LiteralPath (Join-Path $run $name)){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}}
 if(Test-Path -LiteralPath (Join-Path $run 'type-picker.png')){Copy-Item -LiteralPath (Join-Path $run 'type-picker.png') -Destination $validation}
 foreach($name in @('junctions.png','sections.png','type-manager.png')){Copy-Item -LiteralPath (Join-Path $run $name) -Destination $validation}
 $oldEncoding=[Console]::OutputEncoding
@@ -46,8 +50,8 @@ try {
     [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
     $head=(git rev-parse HEAD).Trim()
     if($head -ne $marker.commit){throw 'Source commit changed since test'}
-    $tracked=@(git diff --binary HEAD -- BeamSlab)
-    $untracked=@(git -c core.quotepath=false ls-files --others --exclude-standard -- BeamSlab)
+    $tracked=@(git diff --binary HEAD -- BeamSlab StructuralDetails)
+    $untracked=@(git -c core.quotepath=false ls-files --others --exclude-standard -- BeamSlab StructuralDetails)
     $patch=@($tracked)
     foreach($file in $untracked){
         $patch+=@(git -c core.quotepath=false diff --binary --no-index -- /dev/null $file)
@@ -70,7 +74,7 @@ $manifest=[ordered]@{
     target='AutoCAD 2021 x64 / net48';fingerprint=$fingerprint;algorithm='SHA-256 of sorted filename TAB lowercase SHA-256 LF'
     files=@(@{name='BeamSlab.dll';size=(Get-Item -LiteralPath $dll).Length;sha256=$packageHash})
     validation=@{fixtureSHA256=(Get-FileHash -LiteralPath (Join-Path $run 'fixture.dwg')).Hash.ToLowerInvariant();
-        native=$report.Trim();scope='Synthetic fixtures and WPF render via Core Console. Manager and AutoCAD GUI not verified.';files=$evidence}
+        native=$report.Trim();livePlanReplay=(Test-Path -LiteralPath (Join-Path $run 'layout-live-result.json'));scope='Synthetic fixtures, optional captured live-plan replay, and WPF render via Core Console. Manager and AutoCAD GUI not verified.';files=$evidence}
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $stage 'manifest.json') -Encoding UTF8
 if((Get-FileHash -LiteralPath (Join-Path $package 'BeamSlab.dll')).Hash.ToLowerInvariant() -ne $packageHash){throw 'Staged DLL hash mismatch'}

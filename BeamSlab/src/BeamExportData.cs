@@ -56,19 +56,19 @@ namespace BeamSlab
    var nodes=new List<SupportNode>();
    string AxisName(double t)
    {
-    for(int i=0;i<plan.Axes.Count;i++){var a=plan.Axes[i];if(a.IsArc)continue;var w=a.B-a.A;double cross=Vector.CrossProduct(d,w);if(Math.Abs(cross)<.01)continue;double hit=Vector.CrossProduct(a.A-basePoint,w)/cross;if(Math.Abs(hit-t)<1)return i<plan.AxisNames.Count?plan.AxisNames[i]:null;}return null;
+    for(int i=0;i<plan.Axes.Count;i++){var a=plan.Axes[i];if(a.IsArc)continue;var w=a.B-a.A;double cross=Vector.CrossProduct(d,w);if(Math.Abs(cross)<.01)continue;double hit=Vector.CrossProduct(a.A-basePoint,w)/cross;if(Math.Abs(hit-t)<1&&AxisScope.OnSegment(a,basePoint+d*hit))return plan.AxisDisplayName(i);}return null;
    }
    foreach(var column in plan.Columns)
    {
     var cut=ColumnGeometry.Cut(column,basePoint,d);if(cut==null)continue;double t=(cut.Item1+cut.Item2)/2;
     if(t<min-fallback||t>max+fallback)continue;
-    double axis=t;string name=null;
+    double axis=t;string name=null;bool hasAxis=false;
     for(int i=0;i<plan.Axes.Count;i++)
     {
      var a=plan.Axes[i];if(a.IsArc)continue;var w=a.B-a.A;double cross=Vector.CrossProduct(d,w);if(Math.Abs(cross)<.01)continue;
      double hit=Vector.CrossProduct(a.A-basePoint,w)/cross;
      if(hit<cut.Item1-.1||hit>cut.Item2+.1)continue;
-     if(name==null||Math.Abs(hit-t)<Math.Abs(axis-t)){axis=hit;name=i<plan.AxisNames.Count?plan.AxisNames[i]:null;}
+     if(!hasAxis||Math.Abs(hit-t)<Math.Abs(axis-t)){hasAxis=true;axis=hit;name=AxisScope.OnSegment(a,basePoint+d*hit)?plan.AxisDisplayName(i):null;}
     }
     nodes.Add(new SupportNode{Station=axis,Offset=t-axis,Width=cut.Item2-cut.Item1,Kind=BeamSupportKind.Column,Axis=name});
    }

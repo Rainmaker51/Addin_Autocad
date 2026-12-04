@@ -78,11 +78,10 @@ namespace BeamSlab
                     Math.Abs(Vector.CrossProduct(t.B-a.A,u))<.01).Select(t=>
                     new[]{Vector.Multiply(t.A-a.A,u),Vector.Multiply(t.B-a.A,u)}).Select(r=>(Start:r.Min(),End:r.Max())).OrderBy(r=>r.Start).ToArray();
                 if(ranges.Length==0)throw new InvalidOperationException("Trục nguồn thiếu nét. Cập nhật Axis hoặc quét nhận lại.");
-                double end=ranges[0].End;
-                foreach(var r in ranges.Skip(1)){if(r.Start>end+.01)throw new InvalidOperationException("Trục nguồn có đoạn hở.");end=Math.Max(end,r.End);}
-                matched.Add(new Trace{A=a.A+u*ranges[0].Start,B=a.A+u*end});matchedNames.Add(names[i]);
+                foreach(var segment in AxisScope.Segments(ranges.Select(r=>new Trace{A=a.A+u*r.Start,B=a.A+u*r.End})))
+                {matched.Add(segment);matchedNames.Add(names[i]);}
             }
-            FoundationStrip.AxisGridRecognition.Read(matched.Select(a=>new FoundationStrip.AxisSegment(a.A.X,a.A.Y,a.B.X,a.B.Y)));
+            Plan.WorldGrid(matched);
             foreach(var old in plan.AxisSources.Where(h=>!plan.BackgroundSources.Contains(h)&&!plan.ColumnSources.Contains(h)))plan.SourceSignatures.Remove(old);
             plan.AxisSources=handles.Distinct().ToList();
             foreach(var handle in plan.AxisSources)plan.SourceSignatures[handle]=SourceSignature((Entity)tx.GetObject(Resolve(db,handle),OpenMode.ForRead),tx);
@@ -254,7 +253,7 @@ namespace BeamSlab
             }
             if(labels)
             {
-                foreach(var g in plan.Beams.Where(b=>plan.ShowBeamLabels).GroupBy(b=>b.Group))
+                foreach(var g in plan.Beams.Where(plan.BeamLabelsVisible).GroupBy(b=>b.Group))
                 {
                     var p=BeamClassification.LabelPoint(plan,g.Key);
                     Reset(g.Key,plan.BeamCaption(g.Key),p);

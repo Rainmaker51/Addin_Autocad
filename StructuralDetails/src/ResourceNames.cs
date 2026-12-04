@@ -14,6 +14,19 @@ namespace StructuralDetails.Native
     }
     internal static class ResourceNames
     {
+        // Only initialise a new, independent export database. Replace its default
+        // symbol definitions with the source definitions before strict merging.
+        internal static void SeedExport(Database source,Database target)
+        {
+            using(var check=target.TransactionManager.StartOpenCloseTransaction())
+                if(((BlockTableRecord)check.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(target),OpenMode.ForRead)).Cast<ObjectId>().Any())
+                    throw new InvalidOperationException("Chỉ khởi tạo tài nguyên trong bản xuất riêng đang trống.");
+            foreach(var pair in new[]{Tuple.Create(source.LayerTableId,target.LayerTableId),Tuple.Create(source.TextStyleTableId,target.TextStyleTableId),Tuple.Create(source.DimStyleTableId,target.DimStyleTableId),Tuple.Create(source.LinetypeTableId,target.LinetypeTableId)})
+            {
+                ObjectId[] ids;using(var tx=source.TransactionManager.StartOpenCloseTransaction())ids=((SymbolTable)tx.GetObject(pair.Item1,OpenMode.ForRead)).Cast<ObjectId>().ToArray();
+                using(var map=new IdMapping())source.WblockCloneObjects(new ObjectIdCollection(ids),pair.Item2,map,DuplicateRecordCloning.Replace,false);
+            }
+        }
         internal static void Verify(Database source,Transaction read,Database target)
         {
             using(var tx=target.TransactionManager.StartOpenCloseTransaction()){

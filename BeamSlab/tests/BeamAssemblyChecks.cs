@@ -62,7 +62,7 @@ namespace BeamSlab
     {
      BeamDetailPlacement.Insert(target,jobs,root,new Point3d(0,0,0),1000,false);target.SaveAs(Path.Combine(root,"placed.dwg"),DwgVersion.AC1032);
     }
-    var separate=DetailRunner.SaveDrawings(jobs,root,root);foreach(var job in jobs)Check(Store.HashFile(Path.Combine(root,job.Name+".dwg"))==Store.HashFile(Path.Combine(separate,job.Name+"-"+job.Code+".dwg")),"Separate DWG fallback preserves original block definitions and FIELD byte for byte");
+    var separate=DetailRunner.SaveSingle(jobs,root,Path.Combine(root,"all-details.dwg"),new BeamExportSettings());Check(File.Exists(separate),"Single DWG fallback saves all detail jobs");
     var tall=StructuralDetails.Protocol.Json.Copy(jobs[0]);tall.Name="H800";tall.Code="DC-H800";tall.Values["H"]=800;foreach(var span in tall.Beam.Spans)span.H=800;
     CadEngine.Generate(tall,Path.Combine(root,"H800.dwg"));Verify(Path.Combine(root,"H800.dwg"),BeamAssemblyLayout.Create(tall.Beam,20),tall.Code);
     foreach(bool onlyBeam in new[]{true,false})

@@ -31,6 +31,6 @@ namespace BeamSlab
    {expected.TransformBy(Matrix3d.Displacement(new Vector3d(-saved.Anchor.X,-saved.Anchor.Y,0)));var key=GeometryKey(expected);if(!actual.TryGetValue(key,out var matches)||matches.Count==0)throw new InvalidOperationException("Hình học cốt lõi đã thay đổi; dùng Khôi phục hình từ preview.");handles.Add(matches.Dequeue().Handle.ToString());}
    saved.CoreEntityHandles=handles;saved.CriticalSignature=Critical(block,tx,saved);
   }
-  static string HatchKey(Zone zone)=>zone.Id+"/"+(zone.Kind==ZoneKind.Opening?Hash(new{zone.Loops,zone.Kind,zone.OpeningInsetX,zone.OpeningInsetY,Profile="DWG-CORK-v1"}):Hash(new{zone.Loops,zone.Kind,zone.HatchEdge,zone.HatchWidth}));
+  static string HatchKey(Zone zone,Plan plan,CadResources assets)=>zone.Id+"/"+Hash(new{zone.Loops,zone.Kind,zone.OpeningInsetX,zone.OpeningInsetY,zone.HatchEdge,zone.HatchWidth,Openings=zone.Kind==ZoneKind.Opening?null:plan.Openings.Select(o=>o.Loops).ToArray(),Basis=zone.Kind==ZoneKind.Opening?plan.Axes:null,Style=assets.HatchParameters.TryGetValue(HatchRole(zone.Kind),out var style)?style:null,Profile="validated-v4"});
  }
 }

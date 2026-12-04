@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 namespace StructuralDetails.Protocol
 {
+ internal static class BeamMeasures
+ {
+  internal static double DisplayLength(double value)=>Math.Round(value/10,0,MidpointRounding.AwayFromZero)*10;
+ }
  internal enum BeamSupportKind { Column, Beam }
  internal sealed class BeamSpan
  {

@@ -208,6 +208,28 @@ namespace BeamSlab
             finally {HostApplicationServices.WorkingDatabase=previous;}
         }
 
+        internal static string[] RequiredResources(Plan plan, IEnumerable<PlanGeometry.Edge> edges)
+        {
+            var hatches = plan.Zones.Concat(plan.Openings).Where(z => plan.ShowHatches && HatchRole(z.Kind) != null).ToArray();
+            return edges.Select(x => x.Role).Concat(new[] { "label", "text" }).Concat(hatches.Select(z => HatchRole(z.Kind)))
+                // Beam clipping may remove every opening edge from Scene, but its hatch symbol still emits opening curves.
+                .Concat(hatches.Any(z => z.Kind == ZoneKind.Opening) ? new[] { "opening" } : Array.Empty<string>())
+                .Concat(plan.ShowCenters && plan.Beams.Count > 0 ? new[] { "centerline" } : Array.Empty<string>()).Distinct().ToArray();
+        }
+        internal static double HatchBoundaryArea(Hatch hatch)
+        {
+            var loops=new List<List<Trace>>();
+            for(int i=0;i<hatch.NumberOfLoops;i++)
+            {
+                var loop=hatch.GetLoopAt(i);
+                if(!loop.IsPolyline)throw new InvalidOperationException("Biên hatch xuất ra không phải polyline.");
+                var vertices=loop.Polyline.Cast<BulgeVertex>().ToArray();var traces=new List<Trace>();
+                for(int j=0;j<vertices.Length;j++){var a=vertices[j];var b=vertices[(j+1)%vertices.Length];traces.Add(new Trace{A=new Point(a.Vertex.X,a.Vertex.Y),B=new Point(b.Vertex.X,b.Vertex.Y),Bulge=a.Bulge});}
+                loops.Add(traces);
+            }
+            return PlanGeometry.Path(loops).GetArea();
+        }
+
         static void ApplyCore(Database db, Transaction tx, Plan plan, bool restore, CadResources testResources)
         {
             Validate(plan);
@@ -218,9 +240,14 @@ namespace BeamSlab
             var edges = PlanGeometry.Scene(plan);
             BeamClassification.Consolidate(plan);
             var hatches = plan.Zones.Concat(plan.Openings).Where(z => plan.ShowHatches && HatchRole(z.Kind) != null).ToArray();
-            var required = edges.Select(x => x.Role).Concat(new[] { "label", "text" }).Concat(hatches.Select(z => HatchRole(z.Kind)))
-                .Concat(plan.ShowCenters && plan.Beams.Count>0 ? new[]{"centerline"} : Array.Empty<string>());
+            var required = RequiredResources(plan, edges);
             var assets = testResources ?? CadResources.Import(db, tx, required);
+            foreach (var role in required)
+            {
+                var spec = CadResources.Roles.Single(r => r.Role == role);
+                if (spec.Kind == "hatches" ? !assets.HatchParameters.ContainsKey(role) : !assets.Symbols.ContainsKey(role))
+                    throw new InvalidOperationException("Thiếu " + spec.Label + ". Chọn và lưu lại trong Tài nguyên CAD trước khi áp dụng.");
+            }
             var table = (BlockTable)tx.GetObject(db.BlockTableId, OpenMode.ForWrite);
             var model = (BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
             var oldId=saved==null?ObjectId.Null:Resolve(db,saved.Output);
@@ -228,7 +255,7 @@ namespace BeamSlab
             var prior=saved==null?new List<OutputLink>():saved.Annotations.ToList();
             var retainedHatches=new Dictionary<string,Entity>();var suppressedHatches=new HashSet<string>();
             var ownedPresentationHandles=new HashSet<string>((saved?.PresentationLinks??new List<OutputLink>()).Select(l=>l.Handle));
-            var presentation=new List<OutputLink>();var currentHatchKeys=new HashSet<string>(hatches.Select(HatchKey));
+            var presentation=new List<OutputLink>();var currentHatchKeys=new HashSet<string>(hatches.Select(z=>HatchKey(z,plan,assets)));
             plan.CoreEntityHandles=new List<string>();
             BlockTableRecord definition;
             var byBlockLayers=new HashSet<ObjectId>();
@@ -240,7 +267,7 @@ namespace BeamSlab
                 if(!restore&&saved!=null)
                 {
                     var oldHatches=saved.PresentationLinks??new List<OutputLink>();
-                    if(oldHatches.Count==0){var sourceHatches=children.OfType<Hatch>().ToArray();var zones=saved.Zones.Concat(saved.Openings).Where(z=>saved.ShowHatches&&HatchRole(z.Kind)!=null).ToArray();if(sourceHatches.Length==zones.Length)oldHatches=zones.Select((z,i)=>new OutputLink{Handle=sourceHatches[i].Handle.ToString(),Key=HatchKey(z),Kind="hatch"}).ToList();}
+                    if(oldHatches.Count==0){var sourceHatches=children.OfType<Hatch>().ToArray();var zones=saved.Zones.Concat(saved.Openings).Where(z=>saved.ShowHatches&&HatchRole(z.Kind)!=null).ToArray();if(sourceHatches.Length==zones.Length)oldHatches=zones.Select((z,i)=>new OutputLink{Handle=sourceHatches[i].Handle.ToString(),Key=HatchKey(z,saved,assets),Kind="hatch"}).ToList();}
                     foreach(var link in oldHatches)ownedPresentationHandles.Add(link.Handle);
                     foreach(var link in oldHatches.Where(l=>currentHatchKeys.Contains(l.Key))){var hid=Resolve(db,link.Handle);if(hid.IsNull)suppressedHatches.Add(link.Key);else retainedHatches[link.Key]=(Entity)tx.GetObject(hid,OpenMode.ForWrite);}
                     foreach(var key in suppressedHatches)presentation.Add(new OutputLink{Key=key,Kind="hatch-deleted"});
@@ -252,7 +279,7 @@ namespace BeamSlab
                     {
                         keys.Add(owner);keys.AddRange(saved.ExtraLabels.Where(x=>x.Owner==owner).Select(x=>x.Id));
                     }
-                    foreach(var group in saved.Beams.Where(b=>saved.ShowBeamLabels).GroupBy(b=>b.Group))LabelKeys(group.Key);
+                    foreach(var group in saved.Beams.Where(saved.BeamLabelsVisible).GroupBy(b=>b.Group))LabelKeys(group.Key);
                     foreach(var zone in saved.Zones.Where(z=>saved.ShowSlabLabels))LabelKeys(zone.Id);
                     foreach(var zone in saved.Openings.Where(z=>saved.ShowOpeningLabels))LabelKeys(zone.Id);
                     var texts=children.OfType<DBText>().ToArray();
@@ -328,8 +355,10 @@ namespace BeamSlab
 
             foreach (var zone in hatches)
             {
-                var hatchKey=HatchKey(zone);
-                var hatchLoops=PlanGeometry.HatchLoops(zone,plan);
+                var hatchKey=HatchKey(zone,plan,assets);
+                var boundaries=PlanGeometry.HatchBoundaries(zone,plan);
+                var hatchLoops=boundaries.Select(b=>b.Loop).ToList();
+                if(hatchLoops.Count==0)continue;
                 if(zone.Kind==ZoneKind.Opening)foreach(var trace in hatchLoops.SelectMany(l=>l))
                 {var outline=Curve(trace);Put(outline,"opening");plan.CoreEntityHandles.Remove(outline.Handle.ToString());presentation.Add(new OutputLink{Handle=outline.Handle.ToString(),Key=zone.Id+"/symbol",Kind="opening-symbol"});}
                 if(!restore&&retainedHatches.TryGetValue(hatchKey,out var retained)){presentation.Add(new OutputLink{Handle=retained.Handle.ToString(),Key=hatchKey,Kind="hatch"});continue;}
@@ -343,9 +372,10 @@ namespace BeamSlab
                 Put(hatch, "label");
                 if (!string.IsNullOrEmpty(layerName)) hatch.LayerId = layers[layerName];
                 var type = (HatchPatternType)Enum.Parse(typeof(HatchPatternType), (string)values["type"] ?? "PreDefined", true);
-                if(zone.Kind==ZoneKind.Opening)type=HatchPatternType.PreDefined;
-                hatch.SetHatchPattern(type, zone.Kind==ZoneKind.Opening?"CORK":(string)values["pattern"]);
-                hatch.PatternScale = zone.Kind==ZoneKind.Opening?500:(double?)values["scale"]??1;
+                hatch.SetHatchPattern(type, (string)values["pattern"]);
+                hatch.PatternScale = (double?)values["scale"]??1;
+                if(hatch.PatternScale<=0)throw new InvalidOperationException("Tỷ lệ hatch phải lớn hơn 0: "+zone.Code);
+                hatch.HatchStyle=HatchStyle.Normal;
                 hatch.PatternAngle = (double?)values["angle"] ?? 0;
                 if (type == HatchPatternType.UserDefined)
                 {
@@ -363,9 +393,13 @@ namespace BeamSlab
                         points.Add(new Point2d(trace.A.X, trace.A.Y));
                         bulges.Add(trace.Bulge);
                     }
-                    hatch.AppendLoop(i == 0 ? HatchLoopTypes.Outermost : HatchLoopTypes.Default, points, bulges);
+                    hatch.AppendLoop(boundaries[i].Outer ? HatchLoopTypes.Outermost : HatchLoopTypes.Default, points, bulges);
                 }
                 hatch.EvaluateHatch(true);
+                double expected=PlanGeometry.Path(hatchLoops).GetArea();
+                double actual=HatchBoundaryArea(hatch);
+                if(expected<=PlanGeometry.Tolerance || Math.Abs(actual-expected)>Math.Max(1,expected*.0001))
+                    throw new InvalidOperationException("Hatch không khớp phạm vi ô "+zone.Code+". Kiểm tra biên kín và lỗ mở.");
                 hatch.TransformBy(Matrix3d.Displacement(new Vector3d(-plan.Anchor.X,-plan.Anchor.Y,0)));
                 presentation.Add(new OutputLink{Handle=hatch.Handle.ToString(),Key=hatchKey,Kind="hatch"});
             }
@@ -400,7 +434,7 @@ namespace BeamSlab
                 PutLabel(key,plan.Labels.TryGetValue(key, out var p) ? p : natural);
                 foreach (var repeat in plan.ExtraLabels.Where(x => x.Owner == key)) PutLabel(repeat.Id,repeat.Position);
             }
-            foreach (var b in plan.Beams.Where(x=>plan.ShowBeamLabels).GroupBy(x => x.Group))
+            foreach (var b in plan.Beams.Where(plan.BeamLabelsVisible).GroupBy(x => x.Group))
             {
                 var first = b.First();
                 Text(first.Group, plan.BeamCaption(first.Group), BeamClassification.LabelPoint(plan,first.Group));

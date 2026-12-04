@@ -75,7 +75,7 @@ namespace StructuralDetails.Native
      bool flip=job.Beam.LeftLevel==null&&job.Beam.RightLevel!=null||job.Beam.SectionForm==4&&job.Beam.LeftLevel<job.Beam.RightLevel||job.Beam.SectionForm==6&&job.Beam.LeftLevel>job.Beam.RightLevel;
      if(flip)core.TransformBy(Matrix3d.Mirroring(new Plane(new Point3d(cx,top,0),Vector3d.XAxis)));
      var master=Attributes(title,tx);
-     foreach(var p in new Dictionary<string,string>{{"TCK",job.Code},{"CD",v["L"].ToString("0.###",CultureInfo.InvariantCulture)},{"SL",v["Q"].ToString("0")},{"DK",v["DK"].ToString("0.###",CultureInfo.InvariantCulture)},{"COS",(v["LEVEL"]/1000).ToString("+0.000;-0.000;0.000",CultureInfo.InvariantCulture)}})
+     foreach(var p in new Dictionary<string,string>{{"TCK",job.Code},{"CD",BeamMeasures.DisplayLength(v["L"]).ToString("0",CultureInfo.InvariantCulture)},{"SL",v["Q"].ToString("0")},{"DK",v["DK"].ToString("0.###",CultureInfo.InvariantCulture)},{"COS",(v["LEVEL"]/1000).ToString("+0.000;-0.000;0.000",CultureInfo.InvariantCulture)}})
       if(master.TryGetValue(p.Key,out var a))Value(a,p.Value);
      foreach(var a in ids.SelectMany(id=>Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx)).OfType<AttributeReference>().Where(a=>a.Tag=="COS_CD"))Bind(a,Ref(master["COS"],"TextString"));
      foreach(var id in ids)foreach(var obj in Objects((Entity)tx.GetObject(id,OpenMode.ForRead),tx))

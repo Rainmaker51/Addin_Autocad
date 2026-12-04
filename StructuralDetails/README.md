@@ -1,4 +1,8 @@
-# StructuralDetails 0.7.0
+[Điều chỉnh 0.8.1](docs/RELEASE-0.8.1.md).
+
+[Điều chỉnh 0.8.0](docs/RELEASE-0.8.0.md).
+
+# StructuralDetails 0.8.1
 
 [Thay đổi 0.7.0](docs/RELEASE-0.7.0.md): ký hiệu sàn trong kho nhãn, gối cột lệch tim và trục nguồn; dùng với BeamSlab 0.9.0. Kho hiện hành giữ 24 mẫu chi tiết và danh mục nhãn riêng.
 

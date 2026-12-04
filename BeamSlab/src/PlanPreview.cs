@@ -39,6 +39,7 @@ namespace BeamSlab
             b.Freeze();
             return b;
         }
+        internal static Brush BeamTagBrush(bool primary,bool selected)=>selected?Selection:primary?Step:Main;
 
         internal PlanPreview(Panel panel)
         {
@@ -117,7 +118,7 @@ namespace BeamSlab
             if (panel.Plan.ShowBackground) foreach (var t in panel.Plan.Background) Stroke(t, Existing);
             foreach(var t in panel.Plan.Columns.SelectMany(c=>c))Stroke(t,Step);
             foreach(var t in panel.Plan.WallReviewLines)Stroke(t,Brushes.OrangeRed,DashStyles.Dash);
-            if (panel.Plan.ShowAxes) foreach (var t in panel.Plan.Axes) Stroke(t, Muted, DashStyles.DashDot);
+            if (panel.Plan.ShowAxes) foreach (var t in panel.Plan.Axes) Stroke(t, HighlightAxes.Contains(AxisScope.Key(t))?Selection:panel.Plan.AxisIssueKeys.Contains(AxisScope.Key(t))?Brushes.OrangeRed:Muted, DashStyles.DashDot);
             if (panel.Plan.ShowCenters)
                 foreach (var b in panel.Plan.Beams) Stroke(b.Route.Offset(b.Shift), Muted, DashStyles.DashDot);
             foreach (var edge in Edges)
@@ -147,11 +148,11 @@ namespace BeamSlab
             }
             Point Position(string id, Point natural) => panel.Plan.Labels.TryGetValue(id, out var p) ? p : natural;
             if (panel.Plan.ShowBeamLabels && (panel.Filter == "Tất cả" || panel.Filter == "Dầm"))
-                foreach (var item in panel.Plan.Beams.GroupBy(b => b.Group))
+                foreach (var item in panel.Plan.Beams.Where(panel.Plan.BeamLabelsVisible).GroupBy(b => b.Group))
                 {
                     var b = item.First();
                     Label(panel.Plan.BeamCaption(b.Group), Position(b.Group, BeamClassification.LabelPoint(panel.Plan,b.Group)),
-                        item.Any(m=>panel.Selection.Contains(m.Id)) ? Selection : Main);
+                        BeamTagBrush(BeamRoles.Role(panel.Plan,b)=="Chính",item.Any(m=>panel.Selection.Contains(m.Id))));
                 }
             if (panel.Plan.ShowSlabLabels && (panel.Filter == "Tất cả" || panel.Filter == "Sàn"))
                 foreach (var z in panel.Plan.Zones)
@@ -164,8 +165,8 @@ namespace BeamSlab
             {
                 var beam = panel.Plan.Beams.FirstOrDefault(b => b.Group == extra.Owner);
                 var zone = panel.Plan.Zones.Concat(panel.Plan.Openings).FirstOrDefault(z => z.Id == extra.Owner);
-                if (beam != null && panel.Plan.ShowBeamLabels && (panel.Filter == "Tất cả" || panel.Filter == "Dầm"))
-                    Label(panel.Plan.BeamCaption(beam.Group), extra.Position, Main);
+                if (beam != null && panel.Plan.BeamLabelsVisible(beam) && (panel.Filter == "Tất cả" || panel.Filter == "Dầm"))
+                    Label(panel.Plan.BeamCaption(beam.Group), extra.Position, BeamTagBrush(BeamRoles.Role(panel.Plan,beam)=="Chính",panel.Selection.Contains(beam.Id)));
                 if (zone != null && (zone.Kind == ZoneKind.Opening ? panel.Plan.ShowOpeningLabels : panel.Plan.ShowSlabLabels) &&
                     (panel.Filter == "Tất cả" || panel.Filter == (zone.Kind == ZoneKind.Opening ? "Ô chờ" : "Sàn")))
                     Label(zone.Kind==ZoneKind.Opening ? zone.Code : panel.Plan.SlabCaption(zone), extra.Position, zone.Kind == ZoneKind.Opening ? Opening : Main);
@@ -198,8 +199,8 @@ namespace BeamSlab
             var result=new List<Tuple<Point,Point>>();
             foreach(var family in groups)
             {
-                if(family.Length<2) continue;
-                var points=family.Select(t=>t.A).ToArray();
+                if(family.Select(AxisScope.Key).Distinct().Count()<2) continue;
+                var points=AxisDimensionNodes(family);
                 for(int i=1;i<points.Length;i++) result.Add(Tuple.Create(points[i-1],points[i]));
                 result.Add(Tuple.Create(points[0],points.Last()));
             }
@@ -208,24 +209,18 @@ namespace BeamSlab
 
         Trace[][] AxisFamilies()
         {
-            var axes=panel.Plan.Axes.Where(t=>!t.IsArc).ToArray();
+            var axes=AxisScope.Segments(panel.Plan.Axes).ToArray();
             var vertical=axes.Where(t=>Math.Abs(t.B.Y-t.A.Y)>Math.Abs(t.B.X-t.A.X)).OrderBy(t=>t.At(.5).X).ToArray();
             var horizontal=axes.Except(vertical).OrderBy(t=>t.At(.5).Y).ToArray();
-            Point Intersect(Trace a,Trace b)
-            {
-                var u=a.B-a.A; var v=b.B-b.A;
-                double cross=u.X*v.Y-u.Y*v.X;
-                if(Math.Abs(cross)<1e-8) return a.A;
-                var d=b.A-a.A;
-                return a.A+u*((d.X*v.Y-d.Y*v.X)/cross);
-            }
-            if(vertical.Length>0 && horizontal.Length>0)
-                return new[]{
-                    vertical.Select(t=>new Trace{A=Intersect(t,horizontal[0]),B=Intersect(t,horizontal.Last())}).ToArray(),
-                    horizontal.Select(t=>new Trace{A=Intersect(t,vertical[0]),B=Intersect(t,vertical.Last())}).ToArray()
-                };
             return new[]{vertical,horizontal};
         }
+        static Point[] AxisDimensionNodes(Trace[] family)
+        {
+            var lines=family.GroupBy(AxisScope.Key).Select(g=>g.First()).ToArray();if(lines.Length==0)return Array.Empty<Point>();
+            var d=(lines[0].B-lines[0].A)/lines[0].Length;var origin=lines[0].A;
+            return lines.Select(t=>t.A+d*Vector.Multiply(origin-t.A,d)).ToArray();
+        }
+        internal readonly HashSet<string> HighlightAxes=new HashSet<string>();
 
         void DrawAxes(DrawingContext dc)
         {
@@ -261,20 +256,21 @@ namespace BeamSlab
                     var direction=b-a;
                     if(direction.Length<1)direction=f==0?new Vector(0,-1):new Vector(1,0);
                     direction.Normalize();
-                    a-=direction*90;b+=direction*90;
+                    // Heads are placed at actual source endpoints; no grid-wide extension.
                     if(panel.Plan.ShowAxes)
                     {
-                        dc.DrawLine(new Pen(Muted,.8){DashStyle=DashStyles.DashDot},a,b);
+                        var key=AxisScope.Key(t);var selected=HighlightAxes.Contains(key);var issue=panel.Plan.AxisIssueKeys.Contains(key);
+                        dc.DrawLine(new Pen(selected?Selection:issue?Brushes.OrangeRed:Muted,selected||issue?2.2:.8){DashStyle=DashStyles.DashDot},a,b);
                         var source=panel.Plan.Axes.FindIndex(a=>!a.IsArc &&
                             Math.Abs(Vector.CrossProduct(t.A-a.A,a.B-a.A))/Math.Max(.001,(a.B-a.A).Length)<.01 &&
                             Math.Abs(Vector.CrossProduct(t.B-t.A,a.B-a.A))/Math.Max(.001,(a.B-a.A).Length*(t.B-t.A).Length)<1e-6);
-                        string name=source>=0 && source<panel.Plan.AxisNames.Count?panel.Plan.AxisNames[source]:null;
+                        string name=panel.Plan.AxisDisplayName(source);
                         if(string.IsNullOrWhiteSpace(name))name=f==0?(i+1).ToString():AxisName(i);
                         foreach(var p in new[]{a,b}) {dc.DrawEllipse(Background,pen,p,10,10);Text(name,p);}
                     }
                 }
-                if(!panel.Plan.ShowAxisDimensions || axes.Length<2)continue;
-                var nodes=axes.Select(t=>t.A).ToArray();
+                if(!panel.Plan.ShowAxisDimensions || axes.Select(AxisScope.Key).Distinct().Count()<2)continue;
+                var nodes=AxisDimensionNodes(axes);
                 var directionAlong=ToScreen(nodes.Last())-ToScreen(nodes[0]);
                 directionAlong.Normalize();
                 var normal=f==0?new Vector(-directionAlong.Y,directionAlong.X):new Vector(directionAlong.Y,-directionAlong.X);

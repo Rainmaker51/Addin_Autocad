@@ -85,7 +85,16 @@ namespace BeamSlab
   {
    using(var tx=db.TransactionManager.StartOpenCloseTransaction()){var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);var bounds=new Extents3d();bool have=false;foreach(ObjectId id in model)if(tx.GetObject(id,OpenMode.ForRead) is Entity entity&&entity.Visible)try{bounds.AddExtents(entity.GeometricExtents);have=true;}catch(Autodesk.AutoCAD.Runtime.Exception){}if(!have)throw new InvalidOperationException("Chi tiết / khung không có hình hiển thị.");return bounds;}
   }
-  internal static void Insert(Database target,DetailFrameSettings config,IList<Job> jobs,string directory,Point3d point,Func<Database,Transaction,ObjectId> testHiddenLayer=null)
+  static ObjectId IsolatedGuideLayer(Database target)
+  {
+   using(var source=new Database(true,true))
+   {
+    ObjectId layer;
+    using(var tx=source.TransactionManager.StartTransaction()){var assets=CadResources.Import(source,tx,new[]{"hidden"});layer=assets.Symbols["hidden"];assets.Snapshot.VerifyUnchanged();tx.Commit();}
+    using(var map=new IdMapping()){source.WblockCloneObjects(new ObjectIdCollection(new[]{layer}),target.LayerTableId,map,DuplicateRecordCloning.Ignore,false);return map[layer].Value;}
+   }
+  }
+  internal static void Insert(Database target,DetailFrameSettings config,IList<Job> jobs,string directory,Point3d point,Func<Database,Transaction,ObjectId> testHiddenLayer=null,bool isolateResources=false)
   {
    var cells=Layout(config,jobs,directory);string file=Path.Combine(Path.GetTempPath(),"bs-frame-"+Guid.NewGuid().ToString("N")+".dwg");
    try
@@ -94,13 +103,14 @@ namespace BeamSlab
     using(var composed=new Database(true,true))using(var source=new Database(false,true))
     {
      source.ReadDwgFile(file,FileOpenMode.OpenForReadAndAllShare,false,null);source.CloseInput(true);
+     if(isolateResources)ResourceNames.SeedExport(source,composed);
      foreach(var sheet in cells.GroupBy(c=>c.Sheet))
      {
       double ox=point.X+(config.Horizontal?sheet.Key*(config.Width+config.Gap):0),oy=point.Y-(config.Horizontal?0:sheet.Key*(config.Height+config.Gap));
-      using(var frameCopy=new Database(false,true)){frameCopy.ReadDwgFile(file,FileOpenMode.OpenForReadAndAllShare,false,null);frameCopy.CloseInput(true);try{Clone(frameCopy,composed,Matrix3d.Displacement(new Vector3d(ox,oy,point.Z)));}catch(Exception ex){throw new InvalidOperationException("Khung thứ "+(sheet.Key+1)+": "+ex.Message,ex);}}
+      using(var frameCopy=new Database(false,true)){frameCopy.ReadDwgFile(file,FileOpenMode.OpenForReadAndAllShare,false,null);frameCopy.CloseInput(true);try{Clone(frameCopy,composed,Matrix3d.Displacement(new Vector3d(ox,oy,point.Z)),isolateResources:isolateResources);}catch(ResourceConflictException){throw;}catch(Exception ex){throw new InvalidOperationException("Khung thứ "+(sheet.Key+1)+": "+ex.Message,ex);}}
       using(var tx=composed.TransactionManager.StartTransaction())
       {
-       var assets=testHiddenLayer==null?CadResources.Import(composed,tx,new[]{"hidden"}):null;var hidden=testHiddenLayer==null?assets.Symbols["hidden"]:testHiddenLayer(composed,tx);var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(composed),OpenMode.ForWrite);int columns=sheet.First().Columns;
+       var assets=testHiddenLayer==null&&!isolateResources?CadResources.Import(composed,tx,new[]{"hidden"}):null;var hidden=testHiddenLayer!=null?testHiddenLayer(composed,tx):isolateResources?IsolatedGuideLayer(composed):assets.Symbols["hidden"];var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(composed),OpenMode.ForWrite);int columns=sheet.First().Columns;
        void Line(double x1,double y1,double x2,double y2){var line=new Line(new Point3d(ox+x1,oy+y1,point.Z),new Point3d(ox+x2,oy+y2,point.Z)){LayerId=hidden};model.AppendEntity(line);tx.AddNewlyCreatedDBObject(line,true);}
        Line(config.X,config.Y,config.X+config.RegionWidth,config.Y);Line(config.X,config.Y-config.RegionHeight,config.X+config.RegionWidth,config.Y-config.RegionHeight);Line(config.X,config.Y,config.X,config.Y-config.RegionHeight);Line(config.X+config.RegionWidth,config.Y,config.X+config.RegionWidth,config.Y-config.RegionHeight);Line(config.X,config.Y-config.RegionHeight/2,config.X+config.RegionWidth,config.Y-config.RegionHeight/2);
        for(int col=1;col<columns;col++)Line(config.X+col*config.RegionWidth/columns,config.Y,config.X+col*config.RegionWidth/columns,config.Y-config.RegionHeight);
@@ -112,18 +122,18 @@ namespace BeamSlab
        {
         detail.ReadDwgFile(Path.Combine(directory,cell.Job.Name+".dwg"),FileOpenMode.OpenForReadAndAllShare,false,null);detail.CloseInput(true);var bounds=Bounds(detail);
         var at=Position(cell,config);var position=new Point3d(ox+at.X,oy+at.Y,point.Z);
-        Clone(detail,composed,Matrix3d.Displacement(position-Point3d.Origin)*Matrix3d.Displacement(new Vector3d(-bounds.MinPoint.X,-bounds.MaxPoint.Y,0)),true);
+        Clone(detail,composed,Matrix3d.Displacement(position-Point3d.Origin)*Matrix3d.Displacement(new Vector3d(-bounds.MinPoint.X,-bounds.MaxPoint.Y,0)),true,isolateResources);
        }
       }
      }
      string ready=Path.ChangeExtension(file,".ready.dwg");
-     try{composed.SaveAs(ready,DwgVersion.AC1032);using(var reopened=new Database(false,true)){reopened.ReadDwgFile(ready,FileOpenMode.OpenForReadAndAllShare,false,null);reopened.CloseInput(true);Clone(reopened,target,Matrix3d.Identity);}}
+     try{composed.SaveAs(ready,DwgVersion.AC1032);using(var reopened=new Database(false,true)){reopened.ReadDwgFile(ready,FileOpenMode.OpenForReadAndAllShare,false,null);reopened.CloseInput(true);if(isolateResources)ResourceNames.SeedExport(reopened,target);Clone(reopened,target,Matrix3d.Identity,isolateResources:isolateResources);}}
      finally{if(File.Exists(ready))File.Delete(ready);}
     }
    }
    finally{if(File.Exists(file))File.Delete(file);}
   }
-  static void Clone(Database source,Database target,Matrix3d transform,bool asBlock=false)
+  static void Clone(Database source,Database target,Matrix3d transform,bool asBlock=false,bool isolateResources=false)
   {
    var created=new HashSet<ObjectId>();bool success=false;var previous=HostApplicationServices.WorkingDatabase;
    try

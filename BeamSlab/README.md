@@ -1,4 +1,12 @@
-# BeamSlab 0.10.0 — Dầm sàn kết cấu
+﻿[Điều chỉnh 0.13.1](docs/RELEASE-0.13.1.md): giữ tên tài nguyên mẫu kho cho chi tiết dầm và khung tên, giữ FIELD và DWG chính.
+
+[Điều chỉnh 0.13.0](docs/RELEASE-0.13.0.md): dung sai biên 1 mm, sửa cắt dầm/dải sàn, đuôi trục và dầm đỡ tường chồng/thiếu gối. Giữ StructuralDetails 0.8.1.
+
+[Điều chỉnh 0.12.0](docs/RELEASE-0.12.0.md). Bản hiện tại dùng StructuralDetails 0.8.1; giữ block trục của mẫu kho.
+
+[Điều chỉnh 0.11.0](docs/RELEASE-0.11.0.md). Bản 0.11.0 dùng StructuralDetails 0.8.0; các ghi chú dưới đây mô tả từng bản trước.
+
+# BeamSlab 0.13.1 — Dầm sàn kết cấu
 
 [Điều chỉnh 0.10.0](docs/RELEASE-0.10.0.md): tách tuyến độc lập, mã tầng, nhãn 200, CHITIET, khung không scale/không chặn quá khổ, ô chờ theo mẫu và màu cao độ preview. Giữ StructuralDetails 0.7.0.
 

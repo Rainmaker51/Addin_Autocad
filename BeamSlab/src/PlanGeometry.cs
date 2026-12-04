@@ -205,6 +205,13 @@ namespace BeamSlab
             foreach (var island in Islands(raw))
             {
                 var shape = Path(island);
+                // Keep the original outline of real bays; discard only islands whose
+                // entire width is within the configured boundary distance.
+                if(plan.BorderTolerance>0)
+                {
+                    var band=shape.GetWidenedPathGeometry(new Pen(Brushes.Black,plan.BorderTolerance),.01,ToleranceType.Absolute);
+                    if(Area(Combine(shape,band,GeometryCombineMode.Exclude))<.2)continue;
+                }
                 var overlap = old.Where(x => x.Shape.Bounds.IntersectsWith(shape.Bounds))
                     .Select(x => new { x.Zone, Shape = Combine(shape, x.Shape, GeometryCombineMode.Intersect) })
                     .Where(x => Area(x.Shape) > 1).OrderByDescending(x => Area(x.Shape)).ToList();
@@ -387,6 +394,30 @@ namespace BeamSlab
             double ix=Math.Min(Math.Max(1,zone.OpeningInsetX),w*.25),iy=Math.Min(Math.Max(1,zone.OpeningInsetY),h*.25);
             var symbol=Path(new[]{Ring(new[]{At(x,y),At(x+w,y),At(x+ix,y+iy),At(x,y+h)})});
             return Rings(Combine(Path(zone.Loops),symbol,GeometryCombineMode.Intersect));
+        }
+
+        internal sealed class HatchBoundary
+        {
+            internal List<Trace> Loop;
+            internal bool Outer;
+        }
+        internal static List<HatchBoundary> HatchBoundaries(Zone zone,Plan plan)
+        {
+            foreach(var loop in zone.Loops)
+            {
+                if(loop.Count<3 || loop.Where((t,i)=>(t.B-loop[(i+1)%loop.Count].A).Length>Tolerance).Any())
+                    throw new InvalidOperationException("Biên hatch chưa kín: "+zone.Code);
+                for(int i=0;i<loop.Count;i++)for(int j=i+1;j<loop.Count;j++)
+                {
+                    if(j==i+1 || i==0&&j==loop.Count-1)continue;
+                    if(Breaks(loop[i],new[]{loop[j]}).Any(t=>t>1e-8&&t<1-1e-8))
+                        throw new InvalidOperationException("Biên hatch tự giao: "+zone.Code);
+                }
+            }
+            var shape=(Geometry)Path(HatchLoops(zone,plan));
+            if(zone.Kind!=ZoneKind.Opening)
+                shape=Combine(shape,Union(plan.Openings.Select(o=>(Geometry)Path(o.Loops))),GeometryCombineMode.Exclude);
+            return Islands(shape).SelectMany(region=>region.Select((loop,i)=>new HatchBoundary{Loop=loop,Outer=i==0})).ToList();
         }
 
         internal static Point LabelPoint(Zone zone)

@@ -94,7 +94,7 @@ namespace StructuralDetails.Native
      {
       var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForWrite);var originals=model.Cast<ObjectId>().ToArray();
       var title=(BlockReference)Resolve(db,tx,job.Template.Recipe.Title);var master=Attributes(title,tx);
-      foreach(var item in new Dictionary<string,string>{{"TCK",job.Code},{"DK",v["DK"].ToString("0.###",CultureInfo.InvariantCulture)},{"SL",v["Q"].ToString("0",CultureInfo.InvariantCulture)},{"COS",(v["LEVEL"]/1000).ToString("+0.000;-0.000;0.000",CultureInfo.InvariantCulture)},{"CD",(layout.End-layout.Start).ToString("0.###",CultureInfo.InvariantCulture)}})if(master.TryGetValue(item.Key,out var a))Value(a,item.Value);
+      foreach(var item in new Dictionary<string,string>{{"TCK",job.Code},{"DK",v["DK"].ToString("0.###",CultureInfo.InvariantCulture)},{"SL",v["Q"].ToString("0",CultureInfo.InvariantCulture)},{"COS",(v["LEVEL"]/1000).ToString("+0.000;-0.000;0.000",CultureInfo.InvariantCulture)},{"CD",BeamMeasures.DisplayLength(layout.End-layout.Start).ToString("0",CultureInfo.InvariantCulture)}})if(master.TryGetValue(item.Key,out var a))Value(a,item.Value);
       var copies=new List<BeamPartCopy>();var shared=new Dictionary<ObjectId,ObjectId>();
       BeamNativePart Part(string role)=>recipe.Parts.First(p=>p.Role==role);
       double Y(double y,double top,double oldHeight,double scale=1,double fixedTopDepth=0)

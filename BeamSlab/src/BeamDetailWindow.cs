@@ -12,7 +12,7 @@ namespace BeamSlab
  internal sealed class BeamExportRow
  {
   public bool Export {get;set;}=true;public string Group {get;set;}public string Code {get;set;}public string Role {get;set;}public string Mode {get;set;}
-  public double B {get;set;}public double H {get;set;}public double Length {get;set;}public double Level {get;set;}public double Diameter {get;set;}=18;
+  public double B {get;set;}public double H {get;set;}double actualLength;public double Length {get=>BeamMeasures.DisplayLength(actualLength);set=>actualLength=value;}internal double ActualLength=>actualLength;public double Level {get;set;}public double Diameter {get;set;}=18;
   public double Dense {get;set;}=150;public double Normal {get;set;}=200;public double Support {get;set;}=220;public double Wing {get;set;}=200;
   public int Form {get;set;}public bool Flipped {get;set;}public string Status {get;set;}public string TemplateId {get;set;}public int? Revision {get;set;}
   internal BeamSection Section;internal Action<BeamExportRow> Choose;
@@ -70,6 +70,7 @@ namespace BeamSlab
    var cancel=new Button{Content="Đóng",Margin=new Thickness(3)};actions.Children.Add(cancel);bool running=false;
    cancel.Click+=(s,e)=>{if(running){System.IO.Directory.CreateDirectory(RunDirectory);File.WriteAllText(Path.Combine(RunDirectory,"cancel.flag"),"cancel");status.Text="Đang dừng xuất…";}else Close();};
    Closing+=(s,e)=>{if(running){e.Cancel=true;status.Text="Dùng Dừng xuất trước khi đóng.";}};
+   Closed+=(s,e)=>{if(DialogResult!=true&&!string.IsNullOrEmpty(RunDirectory))DetailRunner.Clean(RunDirectory);};
    table.AutoGenerateColumns=false;table.CanUserAddRows=false;table.FrozenColumnCount=3;table.RowHeight=42;layout.Children.Add(table);
    table.Columns.Add(new DataGridCheckBoxColumn{Header="Xuất",Binding=new Binding("Export"),Width=42});
    void Col(string label,string property,double width,bool readOnly=false)=>table.Columns.Add(new DataGridTextColumn{Header=label,Binding=new Binding(property){Mode=BindingMode.TwoWay},Width=width,IsReadOnly=readOnly});
@@ -92,7 +93,9 @@ namespace BeamSlab
     {
      if(!table.CommitEdit(DataGridEditingUnit.Cell,true)||!table.CommitEdit(DataGridEditingUnit.Row,true))throw new InvalidOperationException("Kiểm tra ô đang nhập.");
      Jobs=BuildJobs();running=true;header.IsEnabled=table.IsEnabled=export.IsEnabled=false;cancel.Content="Dừng xuất";
+     if(!string.IsNullOrEmpty(RunDirectory))DetailRunner.Clean(RunDirectory);
      status.Text="Đang tạo "+Jobs.Count+" chi tiết; chưa chèn vào DWG…";RunDirectory=DetailRunner.NewRun();Directory=await DetailRunner.Run(Jobs,RunDirectory);
+     // Keep the axis block from the warehouse recipe; BeamSpan carries only the plan axis name.
      running=false;DialogResult=true;
     }
     catch(Exception ex){status.Text=ex.Message;}
@@ -182,7 +185,7 @@ namespace BeamSlab
      if(MessageBox.Show(r.Code+": dầm đổi tiết diện/cốt dọc tuyến. Xác nhận dùng một mặt cắt đại diện đã chọn?","Mặt cắt đại diện",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)throw new OperationCanceledException("Chưa xác nhận mặt cắt đại diện.");
     var hit=Match(store,snapshot,r);var input=Input(r);input.Validate();
     if(input.Longitudinal){var layout=BeamAssemblyLayout.Create(input,r.Diameter);r.Length=layout.End-layout.Start;}
-    var values=new Dictionary<string,double>(hit.Template.Source){["B"]=r.B,["BD"]=r.B,["H"]=r.H,["L"]=r.Length,["LEVEL"]=r.Level,["DK"]=r.Diameter,["Q"]=plan.Beams.Where(b=>b.Code==r.Code).Select(b=>b.Group).Distinct().Count(),["A"]=r.Dense};
+    var values=new Dictionary<string,double>(hit.Template.Source){["B"]=r.B,["BD"]=r.B,["H"]=r.H,["L"]=r.ActualLength,["LEVEL"]=r.Level,["DK"]=r.Diameter,["Q"]=plan.Beams.Where(b=>b.Code==r.Code).Select(b=>b.Group).Distinct().Count(),["A"]=r.Dense};
     jobs.Add(new Job{Name="CT-"+(jobs.Count+1).ToString("000"),Code=r.Code,Asset=store.InRoot(hit.Template.Asset),AssetHash=hit.Template.AssetHash,Template=WorkerTemplate(store,hit.Template),Values=values,Beam=input});
     Settings.Overrides[r.Group]=new BeamDetailOverride{TemplateId=hit.Template.Id,Revision=hit.Template.Revision,Form=r.Form,Representative=r.Section.Signature,Flipped=r.Flipped,Diameter=r.Diameter,Dense=r.Dense,Normal=r.Normal,Support=r.Support,WingWidth=r.Wing,Mode=r.Mode};
     foreach(var group in plan.Beams.Where(b=>b.Code==r.Code).Select(b=>b.Group).Distinct())Settings.Overrides[group]=Plan.Copy(Settings.Overrides[r.Group]);

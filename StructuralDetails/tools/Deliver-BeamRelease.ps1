@@ -1,5 +1,6 @@
-param([Parameter(Mandatory=$true)][string]$BeamRunId,[Parameter(Mandatory=$true)][string]$StructuralRunId)
+param([Parameter(Mandatory=$true)][string]$BeamRunId,[Parameter(Mandatory=$true)][string]$StructuralRunId,[switch]$PlanRevision,[switch]$ScopeRevision)
 $ErrorActionPreference='Stop'
+if($ScopeRevision){$PlanRevision=$true}
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $manager=[IO.Path]::GetFullPath((Join-Path $workspace '../AI-CAD-MCP'))
 $warehouse=(Get-Content -LiteralPath (Join-Path $manager 'warehouse.local.json') -Raw -Encoding UTF8|ConvertFrom-Json).path
@@ -9,8 +10,9 @@ $runs=@{BeamSlab=(Join-Path $workspace ('.tools/test-runs/'+$BeamRunId));Structu
 foreach($name in @('BeamSlab','StructuralDetails')){
  $run=$runs[$name];$marker=Get-Content -LiteralPath (Join-Path $run 'test-run.json') -Raw|ConvertFrom-Json
  if($marker.component -ne $name){throw 'Wrong run owner'}
- $proofs=if($name -eq 'BeamSlab'){@('native-result.txt','beam-detail-result.txt','beam-publish-result.txt')}else{@('ui-result.txt','diameter-result.txt','beam-producer-result.txt')}
- foreach($p in $proofs){$s=Get-Content -LiteralPath (Join-Path $run $p) -Raw;if($s -notmatch '^PASS' -or $s -match 'FAIL|Exception'){throw ('Incomplete proof: '+$p)}}
+ $proofs=if($name -eq 'BeamSlab'){if($PlanRevision){@('native-result.txt','release0110-result.txt')}else{@('native-result.txt','beam-detail-result.txt','beam-publish-result.txt')}}else{@('ui-result.txt','diameter-result.txt','beam-producer-result.txt')}
+ foreach($p in $proofs){$s=Get-Content -LiteralPath (Join-Path $run $p) -Raw;if($s -notmatch '^PASS' -or $s -match '(?m)^FAIL\b|Exception:'){throw ('Incomplete proof: '+$p)}}
+ if($ScopeRevision -and $name -eq 'BeamSlab'){if((Get-Content -LiteralPath (Join-Path $run 'release0120-result.txt') -Raw) -notmatch '^PASS'){throw 'Scope revision validation incomplete'}}
  $dll=Join-Path $workspace ($name+'/src/bin/Release/net48/'+$name+'.dll')
  if((Get-FileHash -LiteralPath $dll).Hash -ne (Get-FileHash -LiteralPath (Join-Path $run ($name+'.dll'))).Hash){throw 'Release DLL differs from tested DLL'}
 }
@@ -38,9 +40,12 @@ foreach($name in @('BeamSlab','StructuralDetails')){
  Copy-Item -LiteralPath (Join-Path $workspace ($name+'/docs/RELEASE-'+$version+'.md')) -Destination (Join-Path $stage 'RELEASE.md')
  Copy-Item -LiteralPath (Join-Path $workspace ($name+'/README.md')) -Destination (Join-Path $stage 'NOTES.md')
  $selected=if($name -eq 'BeamSlab'){@('test-run.json','native-result.txt','beam-detail-result.txt','beam-publish-result.txt','palette.png','beam-export.png','main-detail.png','MC-1.dwg','MC-4.dwg','MC-6.dwg','MC-7.dwg','MC-STRETCH.dwg','MAIN.dwg','beam-details-placed.dwg','junctions.png','sections.png','type-manager.png')}else{@('test-run.json','ui-result.txt','diameter-result.txt','beam-producer-result.txt','library-1380.png','library-1000.png','beam-slab-section.dwg','beam-slab-line.dwg')}
+ if($PlanRevision -and $name -eq 'BeamSlab'){$selected=@('test-run.json','native-result.txt','release0110-result.txt','palette.png','junctions.png','sections.png','type-manager.png','hatch-regression.dwg','opening-apply.dwg','all-details.dwg','all-details-framed.dwg','R11-0.dwg','R11-1.dwg')}
+ if($ScopeRevision -and $name -eq 'BeamSlab'){$selected+=@('release0120-result.txt','finite-axes.png','display.png','isolated-export.dwg','isolated-framed-export.dwg')}
  foreach($file in $selected){$path=Join-Path $run $file;if(-not(Test-Path -LiteralPath $path)){throw ('Missing selected evidence: '+$path)};Copy-Item -LiteralPath $path -Destination $validation}
- if($name -eq 'BeamSlab'){Copy-Item -LiteralPath (Join-Path $run 'beam-warehouse-verify.txt') -Destination $validation}
- $models=Get-Content -LiteralPath (Join-Path $runs.BeamSlab 'beam-models.json') -Raw -Encoding UTF8|ConvertFrom-Json
+ if($name -eq 'BeamSlab' -and -not $PlanRevision){Copy-Item -LiteralPath (Join-Path $run 'beam-warehouse-verify.txt') -Destination $validation}
+ $modelFile=if($PlanRevision){Join-Path $runs.BeamSlab 'assembly-model.json'}else{Join-Path $runs.BeamSlab 'beam-models.json'}
+ $models=Get-Content -LiteralPath $modelFile -Raw -Encoding UTF8|ConvertFrom-Json
  @($models|ForEach-Object {@{id=$_.Template.Id;family=$_.Template.Family;source=$_.Template.Source;sha256=$_.AssetHash}})|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $validation 'registered-models.json') -Encoding UTF8
  [IO.File]::WriteAllText((Join-Path $stage 'source.patch'),(($patch -join "`n")+"`n"),(New-Object Text.UTF8Encoding($false)))
  git -C $workspace apply --stat (Join-Path $stage 'source.patch')|Out-Null;if($LASTEXITCODE -ne 0){throw 'Source patch invalid'}

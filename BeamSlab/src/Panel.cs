@@ -48,7 +48,7 @@ namespace BeamSlab
             var layout = new DockPanel { LastChildFill = true, Margin = new Thickness(8) };
             var header = new StackPanel();
             header.Children.Add(new TextBlock { Text = "Dầm sàn kết cấu", FontSize = 21 });
-            header.Children.Add(new TextBlock { Text = "BeamSlab 0.10.0 · Bản nháp → Áp dụng vào CAD" });
+            header.Children.Add(new TextBlock { Text = "BeamSlab 0.12.0 · Bản nháp → Áp dụng vào CAD" });
             var head = Bar();
             head.Children.Add(new TextBlock { Text = "Mặt bằng", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             head.Children.Add(plans);
@@ -57,7 +57,7 @@ namespace BeamSlab
             header.Children.Add(head);
             var source = Bar();
             Menu(source, "Nguồn CAD", ("Chọn lưới trục", () => request("grid-select")), ("Quét nhận trục", () => request("grid")),
-                ("Cập nhật trục", () => request("grid-refresh")),("Chọn layer cột",()=>request("column-layers")),("Cập nhật cột",()=>request("column-refresh")));
+                ("Cập nhật trục", () => request("grid-refresh")),("Quản lý / sửa tên trục",()=>request("axis-names")),("Nhận tên trục từ ATT",()=>request("axis-att")),("Quét bổ sung cột",()=>request("column-add")),("Chọn layer cột",()=>request("column-layers")),("Cập nhật cột",()=>request("column-refresh")));
             Menu(source, "Nền CAD", ("Chọn layer tường",()=>request("wall-layers")), ("Quét bổ sung nền CAD", () => request("background-add")), ("Chọn lại nền CAD", () => request("background")), ("Cập nhật nền CAD", () => request("background-refresh")), ("Bỏ nền", () => Edit(p =>
             {
                 p.Background.Clear();
@@ -90,7 +90,7 @@ namespace BeamSlab
                 ("Tất cả nhãn / bảng",()=>request("reset-all")),("Khôi phục hình", () => request("restore")),
                 ("Xóa toàn bộ để làm lại",()=>request("clear")));
             Button(leftActions, "Kiểm tra", () => Run(() => { Drawing.Validate(Plan); Status.Text = "Dữ liệu mặt bằng hợp lệ."; }));
-            Menu(leftActions, "Xuất", ("Xuất chi tiết dầm", () => request("details")), ("Cấu hình block mặt bằng",()=>request("tag-settings")), ("Xuất block dầm / ký hiệu sàn",()=>request("tags")), ("Chọn khung / vùng trình bày",()=>request("detail-frame")), ("Cấu hình khung",()=>request("detail-frame-settings")), ("Xuất bảng CSV", () => request("csv")));
+            Menu(leftActions, "Xuất", ("Xuất chi tiết dầm", () => request("details")), ("Xuất chi tiết vào một DWG riêng",()=>request("details-file")), ("Cấu hình block mặt bằng",()=>request("tag-settings")), ("Xuất block dầm / ký hiệu sàn",()=>request("tags")), ("Chọn khung / vùng trình bày",()=>request("detail-frame")), ("Cấu hình khung",()=>request("detail-frame-settings")), ("Xuất bảng CSV", () => request("csv")));
             footer.Children.Add(leftActions);
             DockPanel.SetDock(footer, Dock.Bottom);
             layout.Children.Add(footer);
@@ -163,6 +163,7 @@ namespace BeamSlab
             Content = layout;
             Loaded += (s, e) => Preview.Fit();
             Button(resources, "Đọc tài nguyên kho", () => request("library"));
+
             Refresh();
         }
 
@@ -183,7 +184,8 @@ namespace BeamSlab
                 var form = new StackPanel();
                 void Check(string label, bool value, Action<Plan, bool> assign) =>
                     Toggle(form, label, value, enabled => Edit(p => assign(p, enabled)));
-                Check("Mã và tiết diện dầm", Plan.ShowBeamLabels, (p,v) => p.ShowBeamLabels=v);
+                Check("Mã và tiết diện dầm chính", Plan.ShowBeamLabels&&Plan.ShowMainBeamLabels, (p,v) => {p.ShowBeamLabels=true;p.ShowMainBeamLabels=v;});
+                Check("Mã và tiết diện dầm phụ", Plan.ShowBeamLabels&&Plan.ShowSecondaryBeamLabels, (p,v) => {p.ShowBeamLabels=true;p.ShowSecondaryBeamLabels=v;});
                 Check("Mã, cốt và chiều dày sàn", Plan.ShowSlabLabels, (p,v) => p.ShowSlabLabels=v);
                 Check("Ký hiệu ô chờ / thông tầng", Plan.ShowOpeningLabels, (p,v) => p.ShowOpeningLabels=v);
                 Check("Hatch sàn và ô chờ", Plan.ShowHatches, (p,v) => p.ShowHatches=v);
@@ -322,7 +324,10 @@ namespace BeamSlab
                 if (Plan.Zones.Any(z => z.NeedsReview)) Status.Text += " · Kiểm tra vùng sàn khác cốt / chiều dày vừa nhập";
                 if (OpeningWarnings.Count > 0) Status.Text += " · " + OpeningWarnings.Count + " ô chờ giao dầm hoặc vượt biên sàn";
                 if(Plan.Zones.Any(z=>z.BottomLevelMissing))Status.Text+=" · Có sàn đáy dầm chưa xác định được dầm bao; giữ cốt cũ";
+                if(Plan.LayoutWarnings.Count>0)Status.Text+=" · "+Plan.LayoutWarnings.Count+" dầm đã chỉnh ngoài phạm vi";
+                if(Plan.AxisWarnings.Count>0)Status.Text+=" · "+Plan.AxisWarnings.Count+" cảnh báo tên trục";
                 if(Plan.WallWarnings.Count>0)Status.Text+=" · "+Plan.WallWarnings.Count+" cảnh báo tường: "+Plan.WallWarnings[0];
+                Status.ToolTip=string.Join("\n",Plan.LayoutWarnings.Concat(Plan.AxisWarnings).Concat(Plan.WallWarnings));
                 Preview.InvalidateVisual();
             }
             finally { refreshing = false; }
@@ -346,7 +351,7 @@ namespace BeamSlab
             if (Filter == "Tất cả" || Filter == "Dầm")
                 foreach (var d in Plan.Beams)
                     yield return new Row { Id = d.Id, Code = d.Code, BeamRole=BeamRoles.Role(Plan,d), Type = Plan.Types.FirstOrDefault(t => t.Id == d.TypeId)?.Name ?? "Dầm",
-                        Axis = d.AxisLabel ?? "Bổ sung", Section = d.Width + " × " + d.Depth, Size = (BeamConnections.Length(Plan,new[]{d}) / 1000).ToString("0.000"),
+                        Axis = d.AxisLabel ?? "Bổ sung", Section = d.Width + " × " + d.Depth, Size = (StructuralDetails.Protocol.BeamMeasures.DisplayLength(BeamConnections.Length(Plan,new[]{d})) / 1000).ToString("0.000"),
                         Top = d.Top.ToString("0.##"), State = (Math.Abs(d.Top-Plan.Top)>.05?"Khác cốt chung · ":"")+(d.Edited ? "Đã chỉnh riêng" : "") };
             if (Filter == "Tất cả" || Filter == "Sàn")
                 foreach (var z in Plan.Zones)
@@ -457,6 +462,7 @@ namespace BeamSlab
             ResourceRevision=revision;ResourceChoicesDirty=false;
             ResourceFingerprint=Newtonsoft.Json.JsonConvert.SerializeObject(current.OrderBy(x=>x.Key).ToArray());
             resources.Children.Clear();
+
             resources.Margin = new Thickness(8);
             Button(resources, "Đọc lại tài nguyên kho", () => request("library"));
             var fields = new Dictionary<string, ComboBox>();
@@ -502,13 +508,14 @@ namespace BeamSlab
                 var edge = Picker("Loại tiết diện dầm biên");
                 var middle = Picker("Loại tiết diện dầm giữa");
                 var wall=Picker("Loại tiết diện dầm đỡ tường (theo layer đã chọn)");wall.SelectedItem=Plan.Types.FirstOrDefault(t=>t.Id==Plan.WallBeamTypeId)??Type;
-                double x = Plan.ColumnFaceX, y = Plan.ColumnFaceY, top = Plan.Top, depth = Plan.SlabDepth;
+                double x = Plan.ColumnFaceX, y = Plan.ColumnFaceY, top = Plan.Top, depth = Plan.SlabDepth, tolerance=Plan.BorderTolerance;
                 Number(form, "Mép cột theo phương X (mm)", x, n => x = n);
                 Number(form, "Mép cột theo phương Y (mm)", y, n => y = n);
                 form.Children.Add(new TextBlock { Text = "Khoảng cách từ trục đến mép ngoài cột. Nhập 0 khi trục chính là mép ngoài dầm.",
                     TextWrapping = TextWrapping.Wrap });
                 Number(form, "Cốt mặt trên sàn (mm)", top, n => top = n);
                 Number(form, "Chiều dày sàn mặc định (mm)", depth, n => depth = n);
+                Number(form, "Dung sai biên sàn (mm)", tolerance, n => tolerance = n);
                 var overwrite = new CheckBox { Content = "Bố trí lại cả dầm đã chỉnh riêng", IsChecked = false, Margin = new Thickness(0, 8, 0, 8) };
                 form.Children.Add(overwrite);
                 form.Children.Add(new TextBlock { Text = "Mặc định giữ dầm đã chỉnh riêng và mã đã có. Dầm vẽ thủ công được giữ.",
@@ -525,6 +532,7 @@ namespace BeamSlab
                     {
                         if (x < 0 || y < 0) throw new InvalidOperationException("Khoảng cách mép cột phải ≥ 0.");
                         p.ColumnFaceX = x; p.ColumnFaceY = y;
+                        p.BorderTolerance=tolerance;
                         p.Top = top; p.SlabDepth = Positive(depth);
                         p.WallBeamTypeId=((BeamType)wall.SelectedItem).Id;
                         p.Automatic((BeamType)middle.SelectedItem, (BeamType)edge.SelectedItem, overwrite.IsChecked == true);

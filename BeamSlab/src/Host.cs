@@ -167,6 +167,8 @@ namespace BeamSlab
 
         static void Execute(Document doc, string action)
         {
+            if(action=="axis-names"){AxisNames.Show(panel);return;}
+            if(action=="axis-att"){AxisNames.Receive(doc,panel);return;}
             if(action=="detail-frame"||action=="detail-frame-settings")
             {
                 var config=Plan.Copy(panel.Plan.DetailSettings.Frame);
@@ -205,7 +207,7 @@ namespace BeamSlab
                 panel.Status.Text = "Đã đọc lựa chọn tài nguyên.";
                 return;
             }
-            if(action=="details" || action=="details-update")
+            if(action=="details" || action=="details-update" || action=="details-file")
             {
                 if(panel.Dirty)throw new InvalidOperationException("Lưu cập nhật hoặc Áp dụng mặt bằng trước khi xuất chi tiết để giữ liên kết cấu kiện.");
                 using(var read=doc.Database.TransactionManager.StartOpenCloseTransaction())Drawing.VerifySources(doc.Database,read,panel.Plan);
@@ -217,13 +219,23 @@ namespace BeamSlab
                     {
                         var layout=new DetailFrameWindow(panel,window.Settings.Frame,window.Jobs,window.Directory);if(App.ShowModalWindow(layout)!=true)return;window.Settings.Frame=layout.Settings;
                     }
+                    bool SaveSingleFile()
+                    {
+                        var save=new Microsoft.Win32.SaveFileDialog{Title="Xuất tất cả chi tiết vào một DWG riêng",Filter="AutoCAD Drawing (*.dwg)|*.dwg",DefaultExt=".dwg",AddExtension=true,OverwritePrompt=true,FileName="Chi-tiet-dam-"+panel.Plan.Name+".dwg"};
+                        if(save.ShowDialog()!=true)return false;
+                        if(string.Equals(Path.GetFullPath(save.FileName),Path.GetFullPath(doc.Name),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Chọn file khác bản vẽ đang mở.");
+                        var path=DetailRunner.SaveSingle(window.Jobs,window.Directory,save.FileName,window.Settings);
+                        // A standalone export must not write even plan metadata into the source DWG.
+                        panel.Plan.DetailSettings=Plan.Copy(window.Settings);
+                        panel.Status.Text="Đã lưu tất cả chi tiết vào: "+path;return true;
+                    }
+                    if(action=="details-file"){SaveSingleFile();return;}
                     var picked=doc.Editor.GetPoint("\nChọn điểm đặt chi tiết dầm: ");if(picked.Status!=PromptStatus.OK)return;
                     try{using(doc.LockDocument()){if(window.Settings.Frame.Enabled)DetailFrames.Insert(doc.Database,window.Settings.Frame,window.Jobs,window.Directory,picked.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem));else StructuralDetails.Native.BeamDetailPlacement.Insert(doc.Database,window.Jobs,window.Directory,picked.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem),window.Settings.Gap,action=="details-update");}}
                     catch(StructuralDetails.Native.ResourceConflictException ex)
                     {
                         panel.Status.Text=ex.Message;
-                        if(System.Windows.MessageBox.Show(ex.Message+"\n\nChi tiết đã tạo xong. Lưu thành các file DWG riêng để giữ nguyên block mẫu?","Trùng tên tài nguyên CAD",System.Windows.MessageBoxButton.YesNo)==System.Windows.MessageBoxResult.Yes)
-                        using(var folder=new System.Windows.Forms.FolderBrowserDialog{Description="Chọn thư mục lưu chi tiết dầm DWG riêng"})if(folder.ShowDialog()==System.Windows.Forms.DialogResult.OK)panel.Status.Text="Đã lưu chi tiết DWG riêng: "+DetailRunner.SaveDrawings(window.Jobs,window.Directory,folder.SelectedPath);
+                        if(System.Windows.MessageBox.Show(ex.Message+"\n\nXuất tất cả vào một DWG riêng, giữ bố cục và FIELD?","Trùng tên tài nguyên CAD",System.Windows.MessageBoxButton.OKCancel)==System.Windows.MessageBoxResult.OK)SaveSingleFile();
                         return;
                     }
                     var next=Plan.Copy(panel.Plan);next.DetailSettings=window.Settings;
@@ -352,7 +364,7 @@ namespace BeamSlab
                 return;
             }
             if(action=="wall-layers"){ChooseWallLayers(doc);return;}
-            if(action=="column-layers"||action=="column-refresh"){ReadColumns(doc,action=="column-refresh");return;}
+            if(action=="column-layers"||action=="column-refresh"||action=="column-add"){ReadColumns(doc,action=="column-refresh",action=="column-add");return;}
             if (action == "grid" || action == "grid-select" || action == "grid-refresh" || action.StartsWith("background"))
             {
                 ReadSource(doc, action);
@@ -442,8 +454,9 @@ namespace BeamSlab
                 using(var tx=db.TransactionManager.StartOpenCloseTransaction())Drawing.ReadManaged(db,tx,next,managed);
                 Prime(PlanAutomation.GridOrigin(next.Axes));
                 Localize(next.Axes,panel.Plan.Origin);
-                panel.Edit(p=>{p.Axes=next.Axes;p.AxisSources=next.AxisSources;p.AxisNames=next.AxisNames;p.AxisLayers=next.AxisLayers;
-                    p.SourceSignatures=next.SourceSignatures;p.ManagedGridId=next.ManagedGridId;p.ManagedGridSignature=next.ManagedGridSignature;p.Anchor=PlanAutomation.GridOrigin(p.Axes);});
+                var warnings=new List<string>();var edits=new Dictionary<string,string>(panel.Plan.AxisNameOverrides);next.AxisNames=AxisNames.Resolve(panel,next.Axes,next.AxisNames,edits,warnings);
+                panel.Edit(p=>{p.AxisNameOverrides=edits;p.AxisWarnings=warnings;p.Axes=next.Axes;p.AxisSources=next.AxisSources;p.AxisNames=next.AxisNames;p.AxisLayers=next.AxisLayers;
+                    p.SourceSignatures=next.SourceSignatures;p.ManagedGridId=next.ManagedGridId;p.ManagedGridSignature=next.ManagedGridSignature;p.Anchor=PlanAutomation.GridOrigin(p.Axes);AxisNames.UpdateBeamLabels(p);});
                 panel.Preview.Fit();return;
             }
             var curves = new List<(string Layer, Trace Curve)>();
@@ -468,14 +481,15 @@ namespace BeamSlab
             var layers=curves.Where(c=>selected.Contains(c.Curve)).Select(c=>c.Layer).Distinct().ToList();
             if(!background)
             {
-                var grid=Plan.WorldGrid(selected);
-                selected=grid.Vertical.Concat(grid.Horizontal).Select(t=>new Trace{A=new Point(t.X1,t.Y1),B=new Point(t.X2,t.Y2)}).ToList();
+                Plan.WorldGrid(selected);
+                selected=AxisScope.Segments(selected);
             }
+            var axisWarnings=new List<string>();
             var names=background?new List<string>():selected.Select(axis=>
             {
                 var labels=heads.Where(h=>Math.Abs(Vector.CrossProduct(h.Item1-axis.A,axis.B-axis.A))/
                     (axis.B-axis.A).Length<.01).Select(h=>h.Item2).Distinct().ToArray();
-                if(labels.Length>1)throw new InvalidOperationException("Hai đầu trục có tên khác nhau.");
+                if(labels.Length>1){axisWarnings.Add("Trục có hai đầu khác tên: "+string.Join(", ",labels)+". Sửa trong Quản lý trục.");return null;}
                 if(labels.Length>0)return labels[0];
                 var origin=panel.Plan.Origin-new Point();
                 var local=axis.A-origin;
@@ -483,9 +497,12 @@ namespace BeamSlab
                     Math.Abs(Vector.CrossProduct(local-a.A,a.B-a.A))/Math.Max(.001,(a.B-a.A).Length)<.01);
                 return prior>=0 && prior<panel.Plan.AxisNames.Count?panel.Plan.AxisNames[prior]:null;
             }).ToList();
-            if (!background) FoundationStrip.AxisGridRecognition.Read(selected.Select(a => new FoundationStrip.AxisSegment(a.A.X,a.A.Y,a.B.X,a.B.Y)));
+            if (!background) Plan.WorldGrid(selected);
             if(selected.Count>0)Prime(background?selected[0].A:PlanAutomation.GridOrigin(selected));
             Localize(selected, panel.Plan.Origin);
+            var manualNames=new Dictionary<string,string>(panel.Plan.AxisNameOverrides);
+            var issueKeys=background?new List<string>():selected.Where((a,i)=>string.IsNullOrWhiteSpace(names[i])&&!manualNames.ContainsKey(AxisScope.Key(a))).Select(AxisScope.Key).ToList();
+            if(!background)names=AxisNames.Resolve(panel,selected,names,manualNames,axisWarnings);
             panel.Edit(p =>
             {
                 var previous=background?p.BackgroundSources:p.AxisSources;
@@ -498,7 +515,7 @@ namespace BeamSlab
                     if(action=="background-add")p.WallLines.AddRange(walls);else p.WallLines=walls;
                 }
                 else { p.Axes = selected; p.AxisSources = ids.Select(id => id.Handle.ToString()).ToList();
-                    p.AxisLayers=layers;p.AxisNames=names;p.ManagedGridId=null;p.ManagedGridSignature=null;p.Anchor=PlanAutomation.GridOrigin(p.Axes); }
+                    p.AxisLayers=layers;p.AxisNames=names;p.AxisNameOverrides=manualNames;p.AxisWarnings=axisWarnings;p.AxisIssueKeys=issueKeys;p.ManagedGridId=null;p.ManagedGridSignature=null;p.Anchor=PlanAutomation.GridOrigin(p.Axes);AxisNames.UpdateBeamLabels(p); }
                 foreach(var entry in signatures)p.SourceSignatures[entry.Key]=entry.Value;
             });
             panel.Preview.Fit();
@@ -525,7 +542,7 @@ namespace BeamSlab
                 try
                 {
                     var selected=layers.Where((l,i)=>picks[i].IsChecked==true).SelectMany(l=>l.Select(x=>x.Curve)).ToArray();
-                    FoundationStrip.AxisGridRecognition.Read(selected.Select(a=>new FoundationStrip.AxisSegment(a.A.X,a.A.Y,a.B.X,a.B.Y)));
+                    Plan.WorldGrid(selected);
                     report.Text="Đã nhận hợp lệ "+selected.Length+" đoạn tim trục.";
                 }
                 catch(System.Exception ex){report.Text=ex.Message;}

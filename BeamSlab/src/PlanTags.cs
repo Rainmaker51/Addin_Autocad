@@ -55,7 +55,7 @@ namespace BeamSlab
      if(link!=null){var id=Drawing.Resolve(db,link.Handle);if(!id.IsNull&&tx.GetObject(id,OpenMode.ForRead) is DBText text)position=Drawing.XY(text.Position);}
      if(at.Item1==group.Key)position=BeamClassification.LabelPosition(plan,group.Key,position-origin)+origin;
      plan.DetailSettings.Overrides.TryGetValue(group.Key,out var settings);
-     result.Add(new PlanTag{Owner=group.Key,Template=main?plan.TagSettings.BeamTemplate:plan.TagSettings.SecondaryTemplate,Layer=main?"main-tag":"secondary-tag",Position=position,Angle=angle,Values=new Dictionary<string,string>{{"TCK",b.Code},{"TD",N(b.Width/10)+"X"+N(b.Depth/10)},{"CD",N(BeamConnections.Length(plan,group))},{"DK",N(b.Diameter??settings?.Diameter??(main?20:18))},{"CHITIET",DetailCode(plan,group.Key)}}});
+     result.Add(new PlanTag{Owner=group.Key,Template=main?plan.TagSettings.BeamTemplate:plan.TagSettings.SecondaryTemplate,Layer=main?"main-tag":"secondary-tag",Position=position,Angle=angle,Values=new Dictionary<string,string>{{"TCK",b.Code},{"TD",N(b.Width/10)+"X"+N(b.Depth/10)},{"CD",N(BeamMeasures.DisplayLength(BeamConnections.Length(plan,group)))},{"DK",N(b.Diameter??settings?.Diameter??(main?20:18))},{"CHITIET",DetailCode(plan,group.Key)}}});
     }
    }
    foreach(var connected in SlabGroups(plan))

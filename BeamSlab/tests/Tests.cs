@@ -12,7 +12,7 @@ using App = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
 namespace BeamSlab
 {
-    public sealed class Tests
+    public sealed partial class Tests
     {
         static int count;
         static Plan wallFixture;
@@ -40,6 +40,9 @@ namespace BeamSlab
         {
             Release090Checks.Domain();
             Release0100Checks.Run();
+            Release0110Checks.Domain();
+            Release0120Checks.Domain();
+            Release0130Checks.Domain();
             RevisionChecks();
             var presets=new Plan();
             var originalType=presets.Types.Single().Id;
@@ -259,7 +262,7 @@ namespace BeamSlab
             void Wall(double x,double y,double a,double b){var line=LineAt(x,y,a,b);var n=Trace.Normal(line.B-line.A)*100;walls.WallLines.Add(new Trace{A=line.A+n,B=line.B+n});walls.WallLines.Add(new Trace{A=line.A-n,B=line.B-n});}
             Wall(7000,2800,7000,6170);Wall(10800,1600,10800,6170);Wall(7000,2800,10800,2800);Wall(9330,1600,12600,1600);Wall(12200,110,12200,1600);
             PlanAutomation.WallBeams(walls,walls.Types[0]);var generated=walls.Beams.Where(b=>b.WallKey!=null).ToArray();
-            Check(generated.Length==5,"Five wall routes are resolved together, including wall-on-wall support");
+            Check(generated.Length==5,"Five wall routes are resolved together, including wall-on-wall support: "+generated.Length+" / "+string.Join("; ",walls.WallWarnings)+" / "+string.Join("; ",generated.Select(b=>b.Route.A+" -> "+b.Route.B)));
             Check(generated.Any(b=>Math.Abs(b.Route.A.X-7000)<1&&Math.Abs(b.Route.A.Y)<1&&Math.Abs(b.Route.B.Y-6280)<1),"D09 extends continuously C to A across intermediate B");
             Check(generated.Any(b=>Math.Abs(b.Route.A.X-10800)<1&&Math.Abs(b.Route.A.Y-1600)<1&&Math.Abs(b.Route.B.Y-6280)<1),"D08 ends at lower horizontal wall beam, not A/B");
             Check(generated.Any(b=>Math.Abs(b.Route.A.X-7000)<1&&Math.Abs(b.Route.B.X-10800)<1&&Math.Abs(b.Route.A.Y-2800)<1),"Middle wall beam connects the two vertical wall beams across D06");
@@ -333,9 +336,9 @@ namespace BeamSlab
                 content.Arrange(new Rect(new Point(),content.DesiredSize));
                 content.UpdateLayout();
                 var choices=Descendants(content).OfType<System.Windows.Controls.CheckBox>().ToArray();
-                Check(choices.Length==9,"Display popup contains all switches");
-                choices.First(c=>Equals(c.Content,"Mã và tiết diện dầm")).IsChecked=false;
-                Check(!panel.Plan.ShowBeamLabels,"Display toggle updates plan");
+                Check(choices.Length==10,"Display popup contains separate main/secondary beam switches");
+                choices.First(c=>Equals(c.Content,"Mã và tiết diện dầm chính")).IsChecked=false;
+                Check(!panel.Plan.ShowMainBeamLabels&&panel.Plan.ShowSecondaryBeamLabels,"Display toggles main labels independently");
                 var popupImage=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth),(int)Math.Ceiling(content.ActualHeight),96,96,
                     System.Windows.Media.PixelFormats.Pbgra32);
                 popupImage.Render(content);
@@ -375,6 +378,11 @@ namespace BeamSlab
             {
                 Domain();
                 Layout(Path.Combine(dir, "palette.png"));
+                OpeningApplyRegression(dir);
+                Release0110Checks.Native(dir);
+                Release0120Checks.Native(dir);
+                Release0130Checks.Native(dir);
+                ExportNamesChecks.Native(dir);
                 TestLegacy();
                 BeamNativeChecks.Run(dir);
                 var db = App.DocumentManager.MdiActiveDocument.Database;
@@ -472,8 +480,8 @@ namespace BeamSlab
                     var candidate=Drawing.Load(db,tx).First(p=>p.Output==stableHandle);
                     var broken=FixtureAssets(db,tx);broken.Symbols.Remove("visible");
                     bool failed=false;
-                    try{Drawing.Apply(db,tx,candidate,false,broken);}catch(System.Collections.Generic.KeyNotFoundException){failed=true;}
-                    Check(failed,"Reproduce write failure after geometry update begins");
+                    try{Drawing.Apply(db,tx,candidate,false,broken);}catch(InvalidOperationException ex){failed=ex.Message.Contains("Layer nét thấy");}
+                    Check(failed,"Missing resource rejected with actionable message before rewriting geometry");
                     tx.Abort();
                 }
                 using(var tx=db.TransactionManager.StartTransaction())

@@ -1,4 +1,4 @@
-param([string]$BeamModels, [string]$ManagerRepo=(Join-Path $PSScriptRoot '../../../AI-CAD-MCP'),
+param([string]$BeamModels,[string]$AssemblySpec,[string]$LayoutPlan,[string]$ExistingJobs, [string]$ManagerRepo=(Join-Path $PSScriptRoot '../../../AI-CAD-MCP'),
       [string]$AutoCadDir=(Join-Path $env:ProgramFiles 'Autodesk/AutoCAD 2021'))
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -23,6 +23,19 @@ if($BeamModels){
  ConvertTo-Json -InputObject @($models) -Depth 60|Set-Content -LiteralPath (Join-Path $run 'beam-models.json') -Encoding UTF8
 }
 $original=$env:BEAMSLAB_TEST_ROOT
+if($LayoutPlan){Copy-Item -LiteralPath $LayoutPlan -Destination (Join-Path $run 'layout-live-input.json')}
+if($ExistingJobs){
+ $sourceJobs=Get-Content -LiteralPath $ExistingJobs -Raw -Encoding UTF8|ConvertFrom-Json
+ $jobs=@($sourceJobs|Select-Object -First 2)
+ $assets=Join-Path $run 'source-job-assets';New-Item -ItemType Directory -Path $assets|Out-Null
+ foreach($job in $jobs){$copy=Join-Path $assets ($job.AssetHash+'.dwg');if(-not(Test-Path -LiteralPath $copy)){Copy-Item -LiteralPath $job.Asset -Destination $copy};$job.Asset=$copy}
+ ConvertTo-Json -InputObject $jobs -Depth 90|Set-Content -LiteralPath (Join-Path $run 'source-jobs.json') -Encoding UTF8
+}
+if($AssemblySpec){
+ $spec=Get-Content -LiteralPath $AssemblySpec -Raw -Encoding UTF8|ConvertFrom-Json
+ $asset=Join-Path $run 'assembly-source.dwg';Copy-Item -LiteralPath ([IO.Path]::ChangeExtension($AssemblySpec,'.dwg')) -Destination $asset
+ @{Template=$spec;Asset=$asset;AssetHash=(Get-FileHash -LiteralPath $asset).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 70|Set-Content -LiteralPath (Join-Path $run 'assembly-model.json') -Encoding UTF8
+}
 $process=$null
 try {
   $env:BEAMSLAB_TEST_ROOT=$run

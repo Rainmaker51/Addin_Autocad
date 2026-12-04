@@ -133,6 +133,19 @@ namespace BeamSlab
         public Dictionary<string,string> BeamCodes {get;set;}=new Dictionary<string,string>();
         public PlanTagSettings TagSettings {get;set;}=new PlanTagSettings();
         public BeamExportSettings DetailSettings { get; set; } = new BeamExportSettings();
+        internal string AxisDisplayName(int index)
+        {
+            if(index<0||index>=Axes.Count)return null;
+            if(index<AxisNames.Count&&!string.IsNullOrWhiteSpace(AxisNames[index]))return AxisNames[index];
+            var basis=BeamClassification.Basis(this);
+            bool Vertical(Trace t)=>Math.Abs(Vector.CrossProduct(t.B-t.A,basis.Y))<Math.Abs(Vector.CrossProduct(t.B-t.A,basis.X));
+            bool vertical=Vertical(Axes[index]);
+            double Position(Trace t)=>Vector.Multiply(t.A-new Point(),vertical?basis.X:basis.Y);
+            var values=Axes.Where(t=>!t.IsArc&&Vertical(t)==vertical).Select(t=>Math.Round(Position(t),2)).Distinct().OrderBy(x=>x).ToArray();
+            int n=Array.IndexOf(values,Math.Round(Position(Axes[index]),2));
+            if(vertical)return (n+1).ToString(CultureInfo.InvariantCulture);
+            string label="";for(n++;n>0;n=(n-1)/26)label=(char)('A'+(n-1)%26)+label;return label;
+        }
         public override string ToString() => Name;
         public int Revision { get; set; }
         public Point Origin { get; set; }
@@ -140,6 +153,9 @@ namespace BeamSlab
         public double Top { get; set; }
         public double SlabDepth { get; set; } = 120;
         public bool ShowBeamLabels { get; set; } = true;
+        public bool ShowMainBeamLabels {get;set;}=true;
+        public bool ShowSecondaryBeamLabels {get;set;}=true;
+        internal bool BeamLabelsVisible(Member beam)=>ShowBeamLabels&&(BeamRoles.Role(this,beam)=="Chính"?ShowMainBeamLabels:ShowSecondaryBeamLabels);
         public bool ShowSlabLabels { get; set; } = true;
         public bool ShowOpeningLabels { get; set; } = true;
         public bool ShowHatches { get; set; } = true;
@@ -151,6 +167,7 @@ namespace BeamSlab
         public double Scale { get; set; } = 50;
         public double ColumnFaceX { get; set; } = 110;
         public double ColumnFaceY { get; set; } = 110;
+        public double BorderTolerance { get; set; } = 1;
         public string Output { get; set; }
         public string OutputSignature { get; set; }
         public string GeometrySignature { get; set; }
@@ -161,6 +178,13 @@ namespace BeamSlab
         public List<OutputLink> Annotations { get; set; } = new List<OutputLink>();
         public List<string> AxisLayers { get; set; } = new List<string>();
         public List<string> AxisNames { get; set; } = new List<string>();
+        public Dictionary<string,string> AxisNameOverrides {get;set;}=new Dictionary<string,string>();
+        public List<string> AxisWarnings {get;set;}=new List<string>();
+        public List<string> AxisIssueKeys {get;set;}=new List<string>();
+        public string AxisAttTag {get;set;}
+        public List<string> LayoutWarnings {get;set;}=new List<string>();
+        public Dictionary<string,List<List<Trace>>> ColumnFootprints {get;set;}=new Dictionary<string,List<List<Trace>>>();
+        public List<List<Trace>> LegacyColumns {get;set;}=new List<List<Trace>>();
         public string ManagedGridId { get; set; }
         public string ManagedGridSignature { get; set; }
         public Dictionary<string,string> SourceSignatures { get; set; } = new Dictionary<string,string>();
@@ -195,6 +219,7 @@ namespace BeamSlab
         [OnDeserialized]
         internal void RepairDefaultTypes(StreamingContext context)
         {
+            if(!ShowBeamLabels){ShowMainBeamLabels=false;ShowSecondaryBeamLabels=false;ShowBeamLabels=true;}
             if (Types == null) Types = new List<BeamType>();
             if (Types.Count == 0) Types.Add(new BeamType());
             // Older snapshots appended a fresh constructor default on every read.
@@ -211,7 +236,7 @@ namespace BeamSlab
 
         internal static AxisTopology WorldGrid(IEnumerable<Trace> axes)
         {
-            var segments = axes.Select(a => new AxisSegment(a.A.X, a.A.Y, a.B.X, a.B.Y)).ToArray();
+            var segments = AxisScope.ForTopology(axes);
             var grid = AxisTopology.Recognize(segments).Topology;
             AxisSegment FirstAxis(bool vertical)
             {
@@ -230,13 +255,15 @@ namespace BeamSlab
 
         internal void Automatic(BeamType type, BeamType edgeType = null, bool overwrite = false)
         {
+            if(double.IsNaN(BorderTolerance)||double.IsInfinity(BorderTolerance)||BorderTolerance<0)
+                throw new InvalidOperationException("Dung sai biên sàn phải là số hữu hạn ≥ 0 mm.");
             edgeType = edgeType ?? type;
             if (Axes.Count == 0) throw new InvalidOperationException("Quét nhận trục trước khi bố trí.");
             var grid=WorldGrid(Axes);
             var first = RawNode(grid, 0, 0);
             var last = RawNode(grid, grid.Vertical.Length - 1, grid.Horizontal.Length - 1);
             var center = first + (last - first) / 2;
-            var previous = Beams.Where(x => x.AxisKey != null).ToDictionary(x => x.AxisKey);
+            var previous = Beams.Where(x => x.AxisKey != null).GroupBy(x=>x.AxisKey).ToDictionary(g=>g.Key,g=>g.First());
             var result = Beams.Where(x => x.AxisKey == null).ToList();
             var groups = result.Select(x => x.Code).Concat(previous.Values.Select(x => x.Code)).ToList();
             string AxisLabel(bool vertical,int index)
@@ -260,56 +287,76 @@ namespace BeamSlab
                 {
                     Id = old?.Id ?? NewId(), Group = old?.Group ?? group, Code = old?.Code ?? code,
                     AxisKey = key, AxisLabel = label, Route = new Trace { A = a, B = b }, Shift = shift,
-                    Width = section.Width, Depth = section.Depth, TypeId = section.Id, Top = Top, RoleOverride=old?.RoleOverride
+                    Width = section.Width, Depth = section.Depth, TypeId = section.Id, Top = Top, RoleOverride=old?.RoleOverride, ExactLength=true
                 });
             }
 
             void Create(bool vertical, int count, int otherCount)
             {
-                for (int i = 0; i < count; i++)
+                for(int i=0;i<count;i++)
                 {
-                    var group = NewId();
-                    string code = NextCode("D", groups);
-                    groups.Add(code);
-                    for (int j = 0; j < otherCount - 1; j++)
+                    var line=(vertical?grid.Vertical:grid.Horizontal)[i];var reference=new Trace{A=new Point(line.X1,line.Y1),B=new Point(line.X2,line.Y2)};
+                    var sources=AxisScope.Segments(Axes.Where(t=>AxisScope.SameLine(t,reference)));
+                    foreach(var original in sources)
                     {
-                        var a = vertical ? RawNode(grid, i, j) : RawNode(grid, j, i);
-                        var b = vertical ? RawNode(grid, i, j + 1) : RawNode(grid, j + 1, i);
-                        bool edge = i == 0 || i == count - 1;
-                        var section = edge ? edgeType : type;
-                        double face = vertical ? ColumnFaceX : ColumnFaceY;
-                        double shift = edge ? Math.Sign(Vector.Multiply(center - a, Trace.Normal(b - a))) * (section.Width / 2 - face) : 0;
-                        string Coordinate(double x) => Math.Round(x, 2).ToString("0.00", CultureInfo.InvariantCulture);
-                        string Key(Point p) => Coordinate(p.X) + "," + Coordinate(p.Y);
-                        string label = AxisLabel(vertical,i) + " · " + AxisLabel(!vertical,j) + "–" + AxisLabel(!vertical,j+1);
-                        var key = Key(a) + "|" + Key(b);
-                        var direction = b - a;
-                        direction.Normalize();
-                        var crossingAxes = vertical ? grid.Horizontal : grid.Vertical;
-                        double endFace = vertical ? ColumnFaceY : ColumnFaceX;
-                        double Extension(int index)
+                        var source=AxisScope.StructuralSpan(this,original);if(source==null)continue;
+                        double matchMargin=(Math.Max(type.Width,edgeType.Width)/2+BorderTolerance)/source.Length;
+                        var oldRoute=previous.Values.Where(b=>AxisScope.SameLine(b.Route,source)&&
+                            Math.Max(Math.Min(PlanGeometry.Parameter(source,b.Route.A),PlanGeometry.Parameter(source,b.Route.B)),-matchMargin)<
+                            Math.Min(Math.Max(PlanGeometry.Parameter(source,b.Route.A),PlanGeometry.Parameter(source,b.Route.B)),1+matchMargin)).GroupBy(b=>b.Group)
+                            .OrderByDescending(g=>g.Sum(b=>b.Route.Length)).FirstOrDefault();
+                        var group=oldRoute?.Key??NewId();string code=oldRoute?.First().Code??NextCode("D",groups);groups.Add(code);
+                        var d=(source.B-source.A)/source.Length;
+                        var crossings=Axes.Where(t=>!AxisScope.SameLine(t,source)).SelectMany(t=>BeamConnections.Intersections(source,t)).Where(t=>t>=-1e-8&&t<=1+1e-8).Select(t=>Math.Max(0,Math.Min(1,t))).Distinct().OrderBy(t=>t).ToArray();
+                        double endpointTolerance=Math.Max(.1,BorderTolerance);
+                        var cuts=new[]{0d,1d}.Concat(crossings.Where(t=>t*source.Length>endpointTolerance&&(1-t)*source.Length>endpointTolerance)).Distinct().OrderBy(t=>t).ToArray();
+                        for(int j=0;j<cuts.Length-1;j++)
                         {
-                            var node=vertical?RawNode(grid,i,index):RawNode(grid,index,i);
-                            var cuts=Columns.Select(c=>ColumnGeometry.Cut(c,node,direction)).Where(c=>c!=null&&c.Item1<=.1&&c.Item2>=-.1).ToArray();
-                            if(cuts.Length>0)return index==0?cuts.Max(c=>-c.Item1):cuts.Max(c=>c.Item2);
-                            var cross = crossingAxes[index];
-                            var normal = Trace.Normal(new Vector(cross.X2-cross.X1,cross.Y2-cross.Y1));
-                            return endFace / Math.Abs(Vector.Multiply(direction,normal));
+                            var a=source.At(cuts[j]);var b=source.At(cuts[j+1]);if((b-a).Length<.1)continue;
+                            bool edge=i==0||i==count-1;var section=edge?edgeType:type;
+                            double face=vertical?ColumnFaceX:ColumnFaceY;
+                            double shift=edge?Math.Sign(Vector.Multiply(center-a,Trace.Normal(b-a)))*(section.Width/2-face):0;
+                            string P(Point p)=>p.X.ToString("0.00",CultureInfo.InvariantCulture)+","+p.Y.ToString("0.00",CultureInfo.InvariantCulture);
+                            string key=P(a)+"|"+P(b),label=AxisLabel(vertical,i);
+                            string CrossName(Point p){int n=Axes.FindIndex(t=>!AxisScope.SameLine(t,source)&&AxisScope.OnSegment(t,p));return n<0?"đầu đoạn":AxisDisplayName(n);}
+                            label+=" · "+CrossName(a)+"–"+CrossName(b);
+                            double Extension(Point node,bool start)
+                            {
+                                var cross=Axes.Where(t=>!AxisScope.SameLine(t,source)&&AxisScope.OnSegment(t,node)).ToArray();
+                                var columns=Columns.Select(c=>ColumnGeometry.Cut(c,node,d)).Where(c=>c!=null&&c.Item1<=.1&&c.Item2>=-.1).ToArray();
+                                if(columns.Length>0)return columns.Max(c=>start?-c.Item1:c.Item2);
+                                if(cross.Length==0)return 0;
+                                return cross.Max(t=>(vertical?ColumnFaceY:ColumnFaceX)/Math.Max(.01,Math.Abs(Vector.Multiply(d,Trace.Normal((t.B-t.A)/t.Length)))));
+                            }
+                            if(j==0)a-=d*Extension(a,true);if(j==cuts.Length-2)b+=d*Extension(b,false);
+                            var probe=new Member{Route=new Trace{A=a,B=b},Shift=shift,Width=section.Width,Depth=section.Depth};
+                            var parts=AxisScope.Clip(this,probe);
+                            foreach(var part in parts)
+                            {
+                                var partKey=parts.Count==1&&Math.Abs(part.Length-probe.Route.Length)<.1?key:key+"/"+P(part.A)+"|"+P(part.B);
+                                AddSpan(partKey,label,part.A,part.B,shift,group,code,section);
+                            }
                         }
-                        // Reach the exterior face of the transverse perimeter beam,
-                        // while the persistent span key still uses the original axis nodes.
-                        if(j==0) a -= direction * Extension(0);
-                        if(j==otherCount-2) b += direction * Extension(otherCount-1);
-                        AddSpan(key, label, a, b, shift, group, code, section);
                     }
                 }
             }
-
             Create(false, grid.Horizontal.Length, grid.Vertical.Length);
             Create(true, grid.Vertical.Length, grid.Horizontal.Length);
             result.AddRange(previous.Values.Where(x => x.Edited && !result.Any(y => y.Id == x.Id)));
             Beams = result;
+            AxisScope.RemoveCoveredAutomatic(this);
             PlanAutomation.WallBeams(this,Types.FirstOrDefault(t=>t.Id==WallBeamTypeId)??type);
+            LayoutWarnings.Clear();
+            var bounded=new List<Member>();
+            foreach(var member in Beams)
+            {
+                if(member.AxisKey==null&&member.WallKey==null||member.Edited){bounded.Add(member);if(member.Edited&&AxisScope.Outside(this,member))LayoutWarnings.Add(member.Code+": dầm đã chỉnh riêng ngoài bao sàn, được giữ");continue;}
+                var clips=AxisScope.Clip(this,member);
+                foreach(var clip in clips){var copy=Copy(member);if(clips.Count>1)copy.Id=NewId();copy.Route=clip;copy.ExactLength=true;bounded.Add(copy);}
+            }
+            Beams=bounded;
+            PlanAutomation.CheckWallSupports(this);
+            AxisScope.SeparateDisconnectedAutomatic(this);
             AutomaticBorder = PlanGeometry.Ring(new[]
             {
                 first, RawNode(grid, grid.Vertical.Length - 1, 0), last, RawNode(grid, 0, grid.Horizontal.Length - 1)
@@ -336,7 +383,7 @@ namespace BeamSlab
             var members = Beams.Where(b => b.Group == group).ToArray();
             var sizes = string.Join("/", members.Select(b => (b.Width/10).ToString("0.##",CultureInfo.InvariantCulture)+"x"+(b.Depth/10).ToString("0.##",CultureInfo.InvariantCulture)).Distinct());
             return members.First().Code + "(" + sizes + ").L=" +
-                BeamConnections.Length(this,members).ToString("0.##", CultureInfo.InvariantCulture);
+                StructuralDetails.Protocol.BeamMeasures.DisplayLength(BeamConnections.Length(this,members)).ToString("0", CultureInfo.InvariantCulture);
         }
 
         internal string SlabCaption(Zone zone) => zone.Code + " " +
